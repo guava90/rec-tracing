@@ -1,0 +1,140 @@
+from __future__ import annotations
+
+import os
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import AsyncIterator
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from markdown_it import MarkdownIt
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from rec_tracing.store import CatalogStore, Item
+
+
+PACKAGE_DIR = Path(__file__).resolve().parent
+templates = Jinja2Templates(directory=str(PACKAGE_DIR / "templates"))
+markdown = MarkdownIt("commonmark", {"html": False, "linkify": False})
+
+
+def create_app(data_dir: Path | None = None) -> FastAPI:
+    if data_dir is None:
+        configured_dir = os.environ.get("REC_TRACING_DATA_DIR")
+        data_dir = (
+            Path(configured_dir).expanduser()
+            if configured_dir
+            else Path.home() / ".local" / "share" / "rec-tracing"
+        )
+    store = CatalogStore(data_dir)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        store.initialize()
+        yield
+
+    app = FastAPI(title="Requirement Tracing", lifespan=lifespan)
+    app.add_middleware(
+        TrustedHostMiddleware,
+        allowed_hosts=["127.0.0.1", "localhost"],
+    )
+    app.mount(
+        "/static",
+        StaticFiles(directory=str(PACKAGE_DIR / "static")),
+        name="static",
+    )
+
+    def render_index(
+        request: Request, error: str | None = None, status_code: int = 200
+    ) -> HTMLResponse:
+        items = store.list_items()
+        return templates.TemplateResponse(
+            request=request,
+            name="index.html",
+            context={
+                "tree": store.list_tree(),
+                "components": [item for item in items if item.kind == "component"],
+                "error": error,
+            },
+            status_code=status_code,
+        )
+
+    def render_item(
+        request: Request,
+        item: Item,
+        error: str | None = None,
+        status_code: int = 200,
+    ) -> HTMLResponse:
+        try:
+            document = store.read_markdown(item.id)
+        except FileNotFoundError as exc:
+            raise HTTPException(
+                status_code=500, detail="The Markdown document is missing."
+            ) from exc
+        return templates.TemplateResponse(
+            request=request,
+            name="item.html",
+            context={
+                "item": item,
+                "document": document,
+                "rendered_markdown": markdown.render(document),
+                "error": error,
+            },
+            status_code=status_code,
+        )
+
+    def check_same_origin(request: Request) -> None:
+        origin = request.headers.get("origin")
+        if origin is not None:
+            expected_origin = f"{request.url.scheme}://{request.headers.get('host')}"
+            if origin != expected_origin:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Cross-origin form submissions are not allowed.",
+                )
+
+    @app.get("/", response_class=HTMLResponse)
+    async def index(request: Request) -> HTMLResponse:
+        return render_index(request)
+
+    @app.post("/items", response_class=HTMLResponse)
+    async def create_item(request: Request) -> Response:
+        check_same_origin(request)
+        form = await request.form()
+        try:
+            item = store.create_item(
+                title=str(form.get("title", "")),
+                kind=str(form.get("kind", "")),
+                parent_id=str(form.get("parent_id", "")).strip() or None,
+            )
+        except ValueError as exc:
+            return render_index(request, error=str(exc), status_code=400)
+        return RedirectResponse(url=f"/items/{item.id}", status_code=303)
+
+    @app.get("/items/{item_id}", response_class=HTMLResponse)
+    async def show_item(request: Request, item_id: str) -> HTMLResponse:
+        item = store.get_item(item_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="Item not found.")
+        return render_item(request, item)
+
+    @app.post("/items/{item_id}/document", response_class=HTMLResponse)
+    async def update_document(request: Request, item_id: str) -> Response:
+        check_same_origin(request)
+        item = store.get_item(item_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="Item not found.")
+        form = await request.form()
+        document = str(form.get("document", ""))
+        try:
+            store.save_markdown(item_id, document)
+        except ValueError as exc:
+            return render_item(request, item, error=str(exc), status_code=400)
+        return RedirectResponse(url=f"/items/{item.id}", status_code=303)
+
+    return app
+
+
+app = create_app()

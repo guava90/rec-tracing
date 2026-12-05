@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block title %}{{ item.title }} · Requirement Tracing{% endblock %}
+
+{% block content %}
+  <p><a href="/">← Project tree</a></p>
+  <div class="item-heading">
+    <div>
+      <p class="item-kind">{{ item.kind }}</p>
+      <h1>{{ item.title }}</h1>
+    </div>
+  </div>
+
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+
+  <section class="panel document-preview" aria-labelledby="document-heading">
+    <h2 id="document-heading">Documentation preview</h2>
+    {% if document %}
+      {{ rendered_markdown | safe }}
+    {% else %}
+      <p class="muted">No documentation yet. Add Markdown below.</p>
+    {% endif %}
+  </section>
+
+  <section class="panel" aria-labelledby="edit-heading">
+    <h2 id="edit-heading">Edit Markdown</h2>
+    <form method="post" action="/items/{{ item.id }}/document">
+      <label class="visually-hidden" for="document">Markdown document</label>
+      <textarea id="document" name="document" rows="18" spellcheck="false">{{ document }}</textarea>
+      <button type="submit">Save documentation</button>
+    </form>
+  </section>
+{% endblock %}

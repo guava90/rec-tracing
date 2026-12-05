@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+
+{% block title %}Components · Requirement Tracing{% endblock %}
+
+{% block content %}
+  <h1>Components and requirements</h1>
+  <div class="layout">
+    <section class="panel" aria-labelledby="tree-heading">
+      <h2 id="tree-heading">Project tree</h2>
+      {% if tree %}
+        <ul class="tree">
+          {% for item in tree recursive %}
+            <li>
+              <a href="/items/{{ item.id }}">{{ item.title }}</a>
+              <span class="item-kind">{{ item.kind }}</span>
+              {% if item.children %}
+                <ul>{{ loop(item.children) }}</ul>
+              {% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="muted">Your project tree is empty. Add a component to get started.</p>
+      {% endif %}
+    </section>
+
+    <section class="panel" aria-labelledby="create-heading">
+      <h2 id="create-heading">Add an item</h2>
+      {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+      <form method="post" action="/items">
+        <label for="title">Title</label>
+        <input id="title" name="title" maxlength="200" required>
+
+        <label for="kind">Item type</label>
+        <select id="kind" name="kind">
+          <option value="component">Component</option>
+          <option value="requirement">Requirement</option>
+        </select>
+
+        <label for="parent_id">Parent component</label>
+        <select id="parent_id" name="parent_id">
+          <option value="">None (top-level component)</option>
+          {% for component in components %}
+            <option value="{{ component.id }}">{{ component.title }}</option>
+          {% endfor %}
+        </select>
+        <p class="muted">Requirements must be placed under a component.</p>
+
+        <button type="submit">Add item</button>
+      </form>
+    </section>
+  </div>
+{% endblock %}

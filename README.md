@@ -1,2 +1,39 @@
-# rec-tracing
-Git based requirement tracing database tool that lets you organize requirements, design, review, and version handling of  your code base.
+# Requirement Tracing
+
+A local-first tool for organizing software components and requirements in a
+tree, with Markdown documentation attached to each item.
+
+## Run locally
+
+Requires Python 3.10 or newer.
+
+```sh
+python -m venv .venv
+. .venv/bin/activate
+python -m pip install -e ".[test]"
+uvicorn rec_tracing.main:app --host 127.0.0.1 --port 8000
+```
+
+Open <http://127.0.0.1:8000> in Firefox. The server binds to the local machine
+only, accepts local hostnames, and rejects cross-origin form submissions.
+Press Ctrl+C in the terminal to stop it.
+
+## Data
+
+The default data directory is `~/.local/share/rec-tracing`. It contains the
+SQLite catalog and one Markdown file per component or requirement. Set
+`REC_TRACING_DATA_DIR` to use another directory. Back up this directory to
+preserve the catalog and its documents.
+
+Requirements must be children of components. Components can be nested beneath
+other components. Each item has a Markdown document that can be edited in the
+browser.
+
+## Tests
+
+```sh
+python -m pytest
+```
+
+This MVP does not yet connect to code repositories or provide source-code
+traceability; those are planned for a later phase.
