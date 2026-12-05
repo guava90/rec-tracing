@@ -3,7 +3,7 @@
 {% block title %}{{ item.title }} · Requirement Tracing{% endblock %}
 
 {% block content %}
-  <p><a href="/">← Project tree</a></p>
+  <p><a href="/products/{{ product.id }}">← {{ product.name }} components</a></p>
   <div class="item-heading">
     <div>
       <p class="item-kind">{{ item.kind }}</p>

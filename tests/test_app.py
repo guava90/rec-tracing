@@ -3,12 +3,29 @@ from fastapi.testclient import TestClient
 from rec_tracing.main import create_app
 
 
+def create_product(client, name="Product"):
+    response = client.post(
+        "/products",
+        data={"name": name},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    return response.headers["location"]
+
+
 def test_web_flow_saves_and_safely_renders_markdown(tmp_path):
     app = create_app(tmp_path)
     with TestClient(app, base_url="http://127.0.0.1") as client:
+        product_url = create_product(client)
+        product_id = product_url.rsplit("/", 1)[-1]
         response = client.post(
             "/items",
-            data={"title": "Engine", "kind": "component", "parent_id": ""},
+            data={
+                "title": "Engine",
+                "kind": "component",
+                "parent_id": "",
+                "product_id": product_id,
+            },
             follow_redirects=False,
         )
         assert response.status_code == 303
@@ -20,6 +37,7 @@ def test_web_flow_saves_and_safely_renders_markdown(tmp_path):
                 "title": "Fast startup",
                 "kind": "requirement",
                 "parent_id": component_url.rsplit("/", 1)[-1],
+                "product_id": product_id,
             },
             follow_redirects=False,
         )
@@ -46,9 +64,15 @@ def test_web_flow_saves_and_safely_renders_markdown(tmp_path):
 
 def test_requirement_requires_a_parent_component(tmp_path):
     with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
+        product_url = create_product(client)
         response = client.post(
             "/items",
-            data={"title": "Unparented", "kind": "requirement", "parent_id": ""},
+            data={
+                "title": "Unparented",
+                "kind": "requirement",
+                "parent_id": "",
+                "product_id": product_url.rsplit("/", 1)[-1],
+            },
         )
 
     assert response.status_code == 400
@@ -57,6 +81,7 @@ def test_requirement_requires_a_parent_component(tmp_path):
 
 def test_component_metadata_can_be_created_and_updated(tmp_path):
     with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
+        product_url = create_product(client)
         response = client.post(
             "/items",
             data={
@@ -66,6 +91,7 @@ def test_component_metadata_can_be_created_and_updated(tmp_path):
                 "subtype": "documentation",
                 "focus": "design",
                 "parent_id": "",
+                "product_id": product_url.rsplit("/", 1)[-1],
             },
             follow_redirects=False,
         )
@@ -95,9 +121,65 @@ def test_component_metadata_can_be_created_and_updated(tmp_path):
 def test_cross_origin_form_submission_is_rejected(tmp_path):
     with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
         response = client.post(
-            "/items",
+            "/products",
             headers={"Origin": "https://example.invalid"},
-            data={"title": "Engine", "kind": "component", "parent_id": ""},
+            data={"name": "Product"},
         )
 
     assert response.status_code == 403
+
+
+def test_products_are_listed_before_scoped_component_trees(tmp_path):
+    with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
+        first_product_url = create_product(client, "First product")
+        second_product_url = create_product(client, "Second product")
+        first_product_id = first_product_url.rsplit("/", 1)[-1]
+
+        response = client.post(
+            "/items",
+            data={
+                "title": "Visible component",
+                "kind": "component",
+                "parent_id": "",
+                "product_id": first_product_id,
+            },
+            follow_redirects=False,
+        )
+        assert response.status_code == 303
+
+        landing_page = client.get("/")
+        assert "First product" in landing_page.text
+        assert "Second product" in landing_page.text
+        assert "Visible component" not in landing_page.text
+
+        first_page = client.get(first_product_url)
+        second_page = client.get(second_product_url)
+        assert "Visible component" in first_page.text
+        assert "Visible component" not in second_page.text
+
+
+def test_product_can_be_renamed_from_its_page(tmp_path):
+    with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
+        product_url = create_product(client, "Old name")
+        response = client.post(
+            f"{product_url}/rename",
+            data={"name": "New name"},
+            follow_redirects=False,
+        )
+
+        assert response.status_code == 303
+        assert response.headers["location"] == product_url
+        assert "New name" in client.get(product_url).text
+
+
+def test_blank_product_name_is_rejected_when_renaming(tmp_path):
+    with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
+        product_url = create_product(client, "Keep this name")
+        response = client.post(
+            f"{product_url}/rename",
+            data={"name": "   "},
+        )
+
+        assert response.status_code == 400
+        assert "Enter a product name." in response.text
+        assert "Keep this name" in response.text

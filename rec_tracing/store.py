@@ -18,11 +18,18 @@ COMPONENT_FOCI = {"requirements", "design", "code"}
 
 
 @dataclass
+class Product:
+    id: str
+    name: str
+
+
+@dataclass
 class Item:
     id: str
     title: str
     kind: str
     parent_id: str | None
+    product_id: str | None = None
     short_name: str | None = None
     subtype: str | None = None
     focus: str | None = None
@@ -40,11 +47,20 @@ class CatalogStore:
         with self._connection() as connection:
             connection.execute(
                 """
+                CREATE TABLE IF NOT EXISTS products (
+                    id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 200)
+                )
+                """
+            )
+            connection.execute(
+                """
                 CREATE TABLE IF NOT EXISTS items (
                     id TEXT PRIMARY KEY,
                     title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 200),
                     kind TEXT NOT NULL CHECK(kind IN ('component', 'requirement')),
                     parent_id TEXT REFERENCES items(id) ON DELETE CASCADE,
+                    product_id TEXT REFERENCES products(id),
                     short_name TEXT,
                     subtype TEXT CHECK(
                         subtype IS NULL OR subtype IN ('software', 'documentation')
@@ -77,9 +93,84 @@ class CatalogStore:
                 connection.execute(
                     "UPDATE items SET focus = 'requirements' WHERE kind = 'component'"
                 )
+            if "product_id" not in existing_columns:
+                connection.execute(
+                    "ALTER TABLE items ADD COLUMN product_id TEXT "
+                    "REFERENCES products(id)"
+                )
+            roots = connection.execute(
+                "SELECT id FROM items "
+                "WHERE kind = 'component' AND parent_id IS NULL AND product_id IS NULL"
+            ).fetchall()
+            if roots:
+                imported_product = Product(
+                    id=str(uuid.uuid4()),
+                    name="Imported components",
+                )
+                connection.execute(
+                    "INSERT INTO products (id, name) VALUES (?, ?)",
+                    (imported_product.id, imported_product.name),
+                )
+                for root in roots:
+                    connection.execute(
+                        """
+                        WITH RECURSIVE descendants(id) AS (
+                            SELECT ?
+                            UNION ALL
+                            SELECT items.id
+                            FROM items
+                            JOIN descendants ON items.parent_id = descendants.id
+                        )
+                        UPDATE items
+                        SET product_id = ?
+                        WHERE id IN (SELECT id FROM descendants)
+                        """,
+                        (root["id"], imported_product.id),
+                    )
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS items_parent_id_idx ON items(parent_id)"
             )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS items_product_id_idx ON items(product_id)"
+            )
+
+    def create_product(self, name: str) -> Product:
+        name = self._validate_product_name(name)
+        product = Product(id=str(uuid.uuid4()), name=name)
+        with self._connection() as connection:
+            connection.execute(
+                "INSERT INTO products (id, name) VALUES (?, ?)",
+                (product.id, product.name),
+            )
+        return product
+
+    def rename_product(self, product_id: str, name: str) -> Product:
+        product = self.get_product(product_id)
+        if product is None:
+            raise KeyError(product_id)
+        name = self._validate_product_name(name)
+        with self._connection() as connection:
+            connection.execute(
+                "UPDATE products SET name = ? WHERE id = ?",
+                (name, product_id),
+            )
+        return Product(id=product.id, name=name)
+
+    def get_product(self, product_id: str) -> Product | None:
+        with self._connection() as connection:
+            row = connection.execute(
+                "SELECT id, name FROM products WHERE id = ?", (product_id,)
+            ).fetchone()
+        if row is None:
+            return None
+        return Product(id=row["id"], name=row["name"])
+
+    def list_products(self) -> list[Product]:
+        with self._connection() as connection:
+            rows = connection.execute(
+                "SELECT id, name FROM products ORDER BY name COLLATE NOCASE, id"
+            ).fetchall()
+        return [Product(id=row["id"], name=row["name"]) for row in rows]
 
     def create_item(
         self,
@@ -89,6 +180,7 @@ class CatalogStore:
         short_name: str | None = None,
         subtype: str = "software",
         focus: str = "requirements",
+        product_id: str | None = None,
     ) -> Item:
         title = title.strip()
         if not title:
@@ -107,18 +199,27 @@ class CatalogStore:
             self._validate_component_details(subtype, focus)
         if kind == "requirement" and parent_id is None:
             raise ValueError("Requirements must belong to a component.")
+        parent: Item | None = None
         if parent_id is not None:
             parent = self.get_item(parent_id)
             if parent is None:
                 raise ValueError("The selected parent does not exist.")
             if parent.kind != "component":
                 raise ValueError("Items can only be placed under a component.")
+            if product_id is not None and product_id != parent.product_id:
+                raise ValueError("The item must belong to its parent component's product.")
+            product_id = parent.product_id
+        if product_id is None:
+            raise ValueError("Choose a product for this component.")
+        if self.get_product(product_id) is None:
+            raise ValueError("The selected product does not exist.")
 
         item = Item(
             id=str(uuid.uuid4()),
             title=title,
             kind=kind,
             parent_id=parent_id,
+            product_id=product_id,
             short_name=short_name if kind == "component" else None,
             subtype=subtype if kind == "component" else None,
             focus=focus if kind == "component" else None,
@@ -129,13 +230,14 @@ class CatalogStore:
             with self._connection() as connection:
                 connection.execute(
                     "INSERT INTO items "
-                    "(id, title, kind, parent_id, short_name, subtype, focus) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    "(id, title, kind, parent_id, product_id, short_name, subtype, focus) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         item.id,
                         item.title,
                         item.kind,
                         item.parent_id,
+                        item.product_id,
                         item.short_name,
                         item.subtype,
                         item.focus,
@@ -149,7 +251,8 @@ class CatalogStore:
     def get_item(self, item_id: str) -> Item | None:
         with self._connection() as connection:
             row = connection.execute(
-                "SELECT id, title, kind, parent_id, short_name, subtype, focus "
+                "SELECT id, title, kind, parent_id, product_id, "
+                "short_name, subtype, focus "
                 "FROM items WHERE id = ?",
                 (item_id,),
             ).fetchone()
@@ -160,23 +263,34 @@ class CatalogStore:
             title=row["title"],
             kind=row["kind"],
             parent_id=row["parent_id"],
+            product_id=row["product_id"],
             short_name=row["short_name"],
             subtype=row["subtype"],
             focus=row["focus"],
         )
 
-    def list_items(self) -> list[Item]:
+    def list_items(self, product_id: str | None = None) -> list[Item]:
         with self._connection() as connection:
-            rows = connection.execute(
-                "SELECT id, title, kind, parent_id, short_name, subtype, focus FROM items "
-                "ORDER BY title COLLATE NOCASE, id"
-            ).fetchall()
+            if product_id is None:
+                rows = connection.execute(
+                    "SELECT id, title, kind, parent_id, product_id, "
+                    "short_name, subtype, focus FROM items "
+                    "ORDER BY title COLLATE NOCASE, id"
+                ).fetchall()
+            else:
+                rows = connection.execute(
+                    "SELECT id, title, kind, parent_id, product_id, "
+                    "short_name, subtype, focus FROM items "
+                    "WHERE product_id = ? ORDER BY title COLLATE NOCASE, id",
+                    (product_id,),
+                ).fetchall()
         return [
             Item(
                 id=row["id"],
                 title=row["title"],
                 kind=row["kind"],
                 parent_id=row["parent_id"],
+                product_id=row["product_id"],
                 short_name=row["short_name"],
                 subtype=row["subtype"],
                 focus=row["focus"],
@@ -213,8 +327,10 @@ class CatalogStore:
             raise RuntimeError("The component disappeared while updating its details.")
         return updated
 
-    def list_tree(self) -> list[Item]:
-        items = {item.id: item for item in self.list_items()}
+    def list_tree(self, product_id: str) -> list[Item]:
+        items = {
+            item.id: item for item in self.list_items(product_id=product_id)
+        }
         roots: list[Item] = []
         for item in items.values():
             if item.parent_id is None:
@@ -268,6 +384,17 @@ class CatalogStore:
 
     def _document_path(self, item_id: str) -> Path:
         return self.documents_dir / f"{item_id}.md"
+
+    @staticmethod
+    def _validate_product_name(name: str) -> str:
+        name = name.strip()
+        if not name:
+            raise ValueError("Enter a product name.")
+        if len(name) > MAX_TITLE_LENGTH:
+            raise ValueError(
+                f"Product names must be {MAX_TITLE_LENGTH} characters or fewer."
+            )
+        return name
 
     @staticmethod
     def _validate_component_details(subtype: str, focus: str) -> None:

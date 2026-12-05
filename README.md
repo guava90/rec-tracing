@@ -25,11 +25,14 @@ SQLite catalog and one Markdown file per component or requirement. Set
 `REC_TRACING_DATA_DIR` to use another directory. Back up this directory to
 preserve the catalog and its documents.
 
-Requirements must be children of components. Components can be nested beneath
-other components. Components have an optional short name, a subtype (software
-or documentation), and a primary focus (requirements, design, or code). These
-details can be changed from the component page. Each item has a Markdown
-document that can be edited in the browser.
+The first page lists products. Select a product to view and manage its component
+tree or rename it; components and requirements are kept within that product.
+Requirements must be children of components, and components can be nested
+beneath other components. Components have an optional short name, a subtype
+(software or documentation), and a primary focus (requirements, design, or
+code). These details can be changed from the component page. Each item has a
+Markdown document that can be edited in the browser. Existing components from
+earlier versions are grouped under an "Imported components" product.
 
 ## Tests
 

@@ -12,7 +12,7 @@ from fastapi.templating import Jinja2Templates
 from markdown_it import MarkdownIt
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from rec_tracing.store import CatalogStore, Item
+from rec_tracing.store import CatalogStore, Item, Product
 
 
 PACKAGE_DIR = Path(__file__).resolve().parent
@@ -49,14 +49,33 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     def render_index(
         request: Request, error: str | None = None, status_code: int = 200
     ) -> HTMLResponse:
-        items = store.list_items()
         return templates.TemplateResponse(
             request=request,
             name="index.html",
             context={
-                "tree": store.list_tree(),
+                "products": store.list_products(),
+                "error": error,
+            },
+            status_code=status_code,
+        )
+
+    def render_product(
+        request: Request,
+        product: Product,
+        error: str | None = None,
+        status_code: int = 200,
+        rename_error: str | None = None,
+    ) -> HTMLResponse:
+        items = store.list_items(product_id=product.id)
+        return templates.TemplateResponse(
+            request=request,
+            name="product.html",
+            context={
+                "product": product,
+                "tree": store.list_tree(product.id),
                 "components": [item for item in items if item.kind == "component"],
                 "error": error,
+                "rename_error": rename_error,
             },
             status_code=status_code,
         )
@@ -67,6 +86,11 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         error: str | None = None,
         status_code: int = 200,
     ) -> HTMLResponse:
+        product = store.get_product(item.product_id or "")
+        if product is None:
+            raise HTTPException(
+                status_code=500, detail="The item's product is missing."
+            )
         try:
             document = store.read_markdown(item.id)
         except FileNotFoundError as exc:
@@ -78,6 +102,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             name="item.html",
             context={
                 "item": item,
+                "product": product,
                 "document": document,
                 "rendered_markdown": markdown.render(document),
                 "error": error,
@@ -99,10 +124,52 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     async def index(request: Request) -> HTMLResponse:
         return render_index(request)
 
+    @app.post("/products", response_class=HTMLResponse)
+    async def create_product(request: Request) -> Response:
+        check_same_origin(request)
+        form = await request.form()
+        try:
+            product = store.create_product(str(form.get("name", "")))
+        except ValueError as exc:
+            return render_index(request, error=str(exc), status_code=400)
+        return RedirectResponse(url=f"/products/{product.id}", status_code=303)
+
+    @app.get("/products/{product_id}", response_class=HTMLResponse)
+    async def show_product(request: Request, product_id: str) -> HTMLResponse:
+        product = store.get_product(product_id)
+        if product is None:
+            raise HTTPException(status_code=404, detail="Product not found.")
+        return render_product(request, product)
+
+    @app.post("/products/{product_id}/rename", response_class=HTMLResponse)
+    async def rename_product(request: Request, product_id: str) -> Response:
+        check_same_origin(request)
+        product = store.get_product(product_id)
+        if product is None:
+            raise HTTPException(status_code=404, detail="Product not found.")
+        form = await request.form()
+        try:
+            product = store.rename_product(
+                product_id,
+                str(form.get("name", "")),
+            )
+        except ValueError as exc:
+            return render_product(
+                request,
+                product,
+                rename_error=str(exc),
+                status_code=400,
+            )
+        return RedirectResponse(url=f"/products/{product.id}", status_code=303)
+
     @app.post("/items", response_class=HTMLResponse)
     async def create_item(request: Request) -> Response:
         check_same_origin(request)
         form = await request.form()
+        product_id = str(form.get("product_id", "")).strip()
+        product = store.get_product(product_id)
+        if product is None:
+            raise HTTPException(status_code=400, detail="Choose a valid product.")
         try:
             item = store.create_item(
                 title=str(form.get("title", "")),
@@ -111,9 +178,10 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 short_name=str(form.get("short_name", "")).strip() or None,
                 subtype=str(form.get("subtype", "")).strip() or "software",
                 focus=str(form.get("focus", "")).strip() or "requirements",
+                product_id=product_id,
             )
         except ValueError as exc:
-            return render_index(request, error=str(exc), status_code=400)
+            return render_product(request, product, error=str(exc), status_code=400)
         return RedirectResponse(url=f"/items/{item.id}", status_code=303)
 
     @app.get("/items/{item_id}", response_class=HTMLResponse)
