@@ -55,6 +55,43 @@ def test_requirement_requires_a_parent_component(tmp_path):
     assert "Requirements must belong to a component." in response.text
 
 
+def test_component_metadata_can_be_created_and_updated(tmp_path):
+    with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
+        response = client.post(
+            "/items",
+            data={
+                "title": "System guide",
+                "kind": "component",
+                "short_name": "GUIDE",
+                "subtype": "documentation",
+                "focus": "design",
+                "parent_id": "",
+            },
+            follow_redirects=False,
+        )
+        assert response.status_code == 303
+        component_url = response.headers["location"]
+
+        page = client.get(component_url)
+        assert "GUIDE" in page.text
+        assert "documentation component · focus: design" in page.text
+
+        response = client.post(
+            f"{component_url}/details",
+            data={
+                "short_name": "ARCH",
+                "subtype": "software",
+                "focus": "code",
+            },
+            follow_redirects=False,
+        )
+        assert response.status_code == 303
+
+        page = client.get(component_url)
+        assert "ARCH" in page.text
+        assert "software component · focus: code" in page.text
+
+
 def test_cross_origin_form_submission_is_rejected(tmp_path):
     with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
         response = client.post(

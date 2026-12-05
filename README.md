@@ -26,8 +26,10 @@ SQLite catalog and one Markdown file per component or requirement. Set
 preserve the catalog and its documents.
 
 Requirements must be children of components. Components can be nested beneath
-other components. Each item has a Markdown document that can be edited in the
-browser.
+other components. Components have an optional short name, a subtype (software
+or documentation), and a primary focus (requirements, design, or code). These
+details can be changed from the component page. Each item has a Markdown
+document that can be edited in the browser.
 
 ## Tests
 

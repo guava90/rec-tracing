@@ -11,8 +11,14 @@
         <ul class="tree">
           {% for item in tree recursive %}
             <li>
-              <a href="/items/{{ item.id }}">{{ item.title }}</a>
+              <a href="/items/{{ item.id }}">
+                {% if item.short_name %}<strong>{{ item.short_name }}</strong> · {% endif %}
+                {{ item.title }}
+              </a>
               <span class="item-kind">{{ item.kind }}</span>
+              {% if item.kind == "component" %}
+                <span class="item-kind">{{ item.subtype }} · {{ item.focus }}</span>
+              {% endif %}
               {% if item.children %}
                 <ul>{{ loop(item.children) }}</ul>
               {% endif %}
@@ -31,10 +37,27 @@
         <label for="title">Title</label>
         <input id="title" name="title" maxlength="200" required>
 
+        <label for="short_name">Short name (optional)</label>
+        <input id="short_name" name="short_name" maxlength="32" placeholder="e.g. API">
+
+        <p class="muted">Subtype and primary focus apply to components only.</p>
         <label for="kind">Item type</label>
         <select id="kind" name="kind">
           <option value="component">Component</option>
           <option value="requirement">Requirement</option>
+        </select>
+
+        <label for="subtype">Component subtype</label>
+        <select id="subtype" name="subtype">
+          <option value="software">Software</option>
+          <option value="documentation">Documentation</option>
+        </select>
+
+        <label for="focus">Primary focus</label>
+        <select id="focus" name="focus">
+          <option value="requirements">Requirements</option>
+          <option value="design">Design</option>
+          <option value="code">Code</option>
         </select>
 
         <label for="parent_id">Parent component</label>

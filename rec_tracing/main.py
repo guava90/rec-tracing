@@ -108,6 +108,9 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 title=str(form.get("title", "")),
                 kind=str(form.get("kind", "")),
                 parent_id=str(form.get("parent_id", "")).strip() or None,
+                short_name=str(form.get("short_name", "")).strip() or None,
+                subtype=str(form.get("subtype", "")).strip() or "software",
+                focus=str(form.get("focus", "")).strip() or "requirements",
             )
         except ValueError as exc:
             return render_index(request, error=str(exc), status_code=400)
@@ -119,6 +122,36 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         if item is None:
             raise HTTPException(status_code=404, detail="Item not found.")
         return render_item(request, item)
+
+    @app.post("/items/{item_id}/details", response_class=HTMLResponse)
+    async def update_item_details(request: Request, item_id: str) -> Response:
+        check_same_origin(request)
+        item = store.get_item(item_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="Item not found.")
+        if item.kind != "component":
+            raise HTTPException(
+                status_code=400, detail="Only components have component details."
+            )
+        form = await request.form()
+        try:
+            store.update_component_details(
+                item_id=item_id,
+                short_name=str(form.get("short_name", "")).strip() or None,
+                subtype=(
+                    str(form.get("subtype", "")).strip()
+                    or item.subtype
+                    or "software"
+                ),
+                focus=(
+                    str(form.get("focus", "")).strip()
+                    or item.focus
+                    or "requirements"
+                ),
+            )
+        except ValueError as exc:
+            return render_item(request, item, error=str(exc), status_code=400)
+        return RedirectResponse(url=f"/items/{item.id}", status_code=303)
 
     @app.post("/items/{item_id}/document", response_class=HTMLResponse)
     async def update_document(request: Request, item_id: str) -> Response:

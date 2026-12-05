@@ -68,7 +68,8 @@ a {
 }
 
 .item-kind,
-.muted {
+.muted,
+.component-meta {
   color: #5b6573;
   font-size: 0.9rem;
 }
