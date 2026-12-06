@@ -18,16 +18,30 @@
         <ul class="tree">
           {% for item in tree recursive %}
             <li>
-              <a href="/items/{{ item.id }}">
-                {% if item.short_name %}<strong>{{ item.short_name }}</strong> · {% endif %}
-                {{ item.title }}
-              </a>
-              <span class="item-kind">{{ item.kind }}</span>
-              {% if item.kind == "component" %}
-                <span class="item-kind">{{ item.subtype }} · {{ item.focus }}</span>
-              {% endif %}
+              <div class="tree-row">
+                {% if item.children %}
+                  <button class="tree-toggle" type="button"
+                          aria-expanded="true"
+                          aria-controls="tree-children-{{ item.id }}"
+                          aria-label="Collapse {{ item.title }}"
+                          data-tree-toggle
+                          data-branch-label="{{ item.title }}"></button>
+                {% else %}
+                  <span class="tree-toggle-spacer" aria-hidden="true"></span>
+                {% endif %}
+                <a href="/items/{{ item.id }}">
+                  {% if item.short_name %}<strong>{{ item.short_name }}</strong> · {% endif %}
+                  {{ item.title }}
+                </a>
+                <span class="item-kind">{{ item.kind }}</span>
+                {% if item.kind == "component" %}
+                  <span class="item-kind">{{ item.subtype }} · {{ item.focus }}</span>
+                {% endif %}
+              </div>
               {% if item.children %}
-                <ul>{{ loop(item.children) }}</ul>
+                <ul class="tree-children" id="tree-children-{{ item.id }}">
+                  {{ loop(item.children) }}
+                </ul>
               {% endif %}
             </li>
           {% endfor %}

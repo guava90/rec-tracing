@@ -96,6 +96,44 @@ def test_product_page_uses_a_create_item_dialog(tmp_path):
     assert '"[data-create-item-dialog]"' in script.text
 
 
+def test_component_tree_branches_render_as_collapsible_rows(tmp_path):
+    with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
+        product_url = create_product(client)
+        product_id = product_url.rsplit("/", 1)[-1]
+        component_response = client.post(
+            "/items",
+            data={
+                "title": "Engine",
+                "kind": "component",
+                "product_id": product_id,
+            },
+            follow_redirects=False,
+        )
+        component_id = component_response.headers["location"].rsplit("/", 1)[-1]
+        client.post(
+            "/items",
+            data={
+                "title": "Startup requirement",
+                "kind": "requirement",
+                "parent_id": component_id,
+                "product_id": product_id,
+            },
+            follow_redirects=False,
+        )
+        page = client.get(product_url)
+        script = client.get("/static/products.js")
+        styles = client.get("/static/styles.css")
+
+    assert 'aria-expanded="true"' in page.text
+    assert f'aria-controls="tree-children-{component_id}"' in page.text
+    assert 'data-tree-toggle' in page.text
+    assert 'class="tree-children" id="tree-children-' in page.text
+    assert 'children.hidden = expanded' in script.text
+    assert ".tree-toggle::before" in styles.text
+    assert '.tree-toggle[aria-expanded="true"]::before' in styles.text
+    assert "border-left: 0.45rem solid currentColor" in styles.text
+
+
 def test_component_metadata_can_be_created_and_updated(tmp_path):
     with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
         product_url = create_product(client)

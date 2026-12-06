@@ -62,3 +62,16 @@ setupDialog(
       source.dataset.productName;
   },
 );
+
+document.querySelectorAll("[data-tree-toggle]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const children = document.getElementById(button.getAttribute("aria-controls"));
+    const expanded = button.getAttribute("aria-expanded") === "true";
+    button.setAttribute("aria-expanded", String(!expanded));
+    button.setAttribute(
+      "aria-label",
+      `${expanded ? "Expand" : "Collapse"} ${button.dataset.branchLabel}`,
+    );
+    children.hidden = expanded;
+  });
+});

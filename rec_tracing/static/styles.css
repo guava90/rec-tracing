@@ -79,15 +79,61 @@ body.modal-open > .page > :not(dialog) {
 .tree,
 .tree ul {
   padding-left: 1.25rem;
+  list-style: none;
 }
 
 .tree {
   padding-left: 0;
-  list-style: none;
 }
 
 .tree li {
   margin: 0.55rem 0;
+}
+
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.tree-row > a {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tree-toggle,
+.tree-toggle-spacer {
+  display: inline-flex;
+  flex: 0 0 1.5rem;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+}
+
+.tree-toggle {
+  color: #40566f;
+  background: transparent;
+}
+
+.tree-toggle::before {
+  width: 0;
+  height: 0;
+  border-top: 0.3rem solid transparent;
+  border-bottom: 0.3rem solid transparent;
+  border-left: 0.45rem solid currentColor;
+  content: "";
+  transition: transform 120ms ease;
+}
+
+.tree-toggle[aria-expanded="true"]::before {
+  transform: rotate(90deg);
+}
+
+.tree-toggle:hover {
+  color: #20252b;
+  background: #e8eef6;
 }
 
 .product-row {
