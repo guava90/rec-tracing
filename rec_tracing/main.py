@@ -100,6 +100,15 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         edit_component_focus: str = "requirements",
     ) -> HTMLResponse:
         items = store.list_items(product_id=product.id)
+        items_by_id = {item.id: item for item in items}
+        subcomponents: list[tuple[Item, Item]] = []
+        for item in items:
+            if item.kind != "component" or item.parent_id is None:
+                continue
+            parent = items_by_id.get(item.parent_id)
+            if parent is None or parent.kind != "component":
+                raise RuntimeError(f"Component {item.id} has an invalid parent.")
+            subcomponents.append((item, parent))
         return templates.TemplateResponse(
             request=request,
             name="product.html",
@@ -110,6 +119,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                     for item in items
                     if item.kind == "component" and item.parent_id is None
                 ],
+                "subcomponents": subcomponents,
                 "components": [item for item in items if item.kind == "component"],
                 "error": error,
                 "open_create_item_dialog": open_create_item_dialog,
@@ -265,10 +275,6 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         if item.kind != "component":
             raise HTTPException(
                 status_code=400, detail="Only components can be deleted this way."
-            )
-        if item.parent_id is not None:
-            raise HTTPException(
-                status_code=400, detail="Only top-level components can be deleted here."
             )
         product_id = item.product_id
         if not store.delete_component(item_id):

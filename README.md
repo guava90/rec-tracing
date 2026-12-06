@@ -36,12 +36,12 @@ preserve the catalog and its documents.
 
 The first page lists products with their descriptions, truncated in each row to
 fit alongside the product name and actions. Use Edit to change a product's name
-or description. Select a product to view its full description and top-level
-components and documents in a table; each row shows
-the short name, title, and primary focus. Deleting a top-level component also deletes its nested components,
-requirements, and Markdown documents after confirmation. Requirements are
-shown in tables on their parent component pages. Components and requirements
-are kept within that product. Requirements must be children of components, and
+or description. Select a product to view its full description, top-level
+components and documents, and a separate table of subcomponents. Component rows
+show the short name, title, and primary focus. Deleting a component also deletes
+its nested components, requirements, and Markdown documents after confirmation.
+Requirements are shown in tables on their parent component pages. Components
+and requirements are kept within that product. Requirements must be children of components, and
 components can be nested beneath other components. Components require a short
 name and have a subtype (software or documentation) and a primary focus
 (requirements, design, or code). The short text, short name, subtype, and focus

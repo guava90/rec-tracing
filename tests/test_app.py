@@ -164,7 +164,7 @@ def test_component_page_has_create_requirement_dialog(tmp_path):
     assert '"[data-create-requirement-dialog]"' in script.text
 
 
-def test_product_page_lists_only_top_level_components_and_documents(tmp_path):
+def test_product_page_lists_top_level_and_nested_components_separately(tmp_path):
     with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
         product_url = create_product(client)
         product_id = product_url.rsplit("/", 1)[-1]
@@ -230,7 +230,14 @@ def test_product_page_lists_only_top_level_components_and_documents(tmp_path):
     assert "SYS-DOC" in page.text
     assert "System design document" in page.text
     assert "Design" in page.text
-    assert f'href="/items/{nested_component_id}"' not in page.text
+    top_level_table = page.text.split('<table class="components-table">', 1)[1].split(
+        "</table>", 1
+    )[0]
+    assert f'href="/items/{nested_component_id}"' not in top_level_table
+    assert f'href="/items/{nested_component_id}"' in page.text
+    assert "Nested drive" in page.text
+    assert "<th scope=\"col\">Parent</th>" in page.text
+    assert f'data-delete-url="/components/{nested_component_id}/delete"' in page.text
     assert "Nested requirement" not in page.text
     assert f'data-delete-url="/components/{component_id}/delete"' in page.text
     assert f'data-delete-url="/components/{document_id}/delete"' in page.text
@@ -283,9 +290,15 @@ def test_deleting_top_level_component_removes_nested_items_and_documents(tmp_pat
             follow_redirects=False,
         )
         requirement_id = requirement_response.headers["location"].rsplit("/", 1)[-1]
+        product_page = client.get(product_url)
         nested_delete_response = client.post(
             f"/components/{nested_id}/delete",
             follow_redirects=False,
+        )
+        after_nested_delete_page = client.get(product_url)
+        deleted_nested_page = client.get(f"/items/{nested_id}")
+        deleted_requirement_page = client.get(
+            requirement_response.headers["location"]
         )
         deletion_response = client.post(
             f"/components/{component_id}/delete",
@@ -294,7 +307,13 @@ def test_deleting_top_level_component_removes_nested_items_and_documents(tmp_pat
         updated_page = client.get(product_url)
         deleted_component_page = client.get(component_url)
 
-    assert nested_delete_response.status_code == 400
+    assert "Subsystem" in product_page.text
+    assert nested_delete_response.status_code == 303
+    assert nested_delete_response.headers["location"] == product_url
+    assert "System" in after_nested_delete_page.text
+    assert "Subsystem" not in after_nested_delete_page.text
+    assert deleted_nested_page.status_code == 404
+    assert deleted_requirement_page.status_code == 404
     assert deletion_response.status_code == 303
     assert deletion_response.headers["location"] == product_url
     assert "System" not in updated_page.text

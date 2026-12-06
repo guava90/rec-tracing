@@ -77,6 +77,64 @@
     {% endif %}
   </section>
 
+  <section class="panel" aria-labelledby="subcomponents-heading">
+    <h2 id="subcomponents-heading">Subcomponents</h2>
+    {% if subcomponents %}
+      <div class="table-scroll">
+        <table class="components-table subcomponents-table">
+          <thead>
+            <tr>
+              <th scope="col">Parent</th>
+              <th scope="col">Short name</th>
+              <th scope="col">Short text</th>
+              <th scope="col">Type</th>
+              <th scope="col"><span class="visually-hidden">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item, parent in subcomponents %}
+              <tr>
+                <td><a href="/items/{{ parent.id }}">{{ parent.title }}</a></td>
+                <td><a href="/items/{{ item.id }}">{{ item.short_name or "—" }}</a></td>
+                <td>{{ item.title }}</td>
+                <td>{{ item.focus|title if item.focus else "—" }}</td>
+                <td class="component-actions">
+                  <div class="component-row-actions">
+                    <button class="icon-button" type="button"
+                            aria-label="Edit {{ item.title }}"
+                            title="Edit component details"
+                            data-open-edit-component
+                            data-edit-url="/items/{{ item.id }}/details"
+                            data-title="{{ item.title }}"
+                            data-short-name="{{ item.short_name or '' }}"
+                            data-subtype="{{ item.subtype or 'software' }}"
+                            data-focus="{{ item.focus or 'requirements' }}">
+                      <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false">
+                        <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"></path>
+                      </svg>
+                    </button>
+                    <button class="icon-button button-danger" type="button"
+                            aria-label="Delete {{ item.title }}"
+                            title="Delete component or document"
+                            data-open-delete-component
+                            data-delete-url="/components/{{ item.id }}/delete"
+                            data-component-title="{{ item.title }}">
+                      <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false">
+                        <path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"></path>
+                      </svg>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="muted">No subcomponents yet.</p>
+    {% endif %}
+  </section>
+
   <dialog class="create-dialog" aria-labelledby="delete-component-heading"
           data-delete-component-dialog
           data-open-on-load="false">
