@@ -108,7 +108,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             parent = items_by_id.get(item.parent_id)
             if parent is None or parent.kind != "component":
                 raise RuntimeError(f"Component {item.id} has an invalid parent.")
-            subcomponents.append((item, parent))
+            if parent.parent_id is None:
+                subcomponents.append((item, parent))
         return templates.TemplateResponse(
             request=request,
             name="product.html",

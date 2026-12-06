@@ -207,6 +207,21 @@ def test_product_page_lists_top_level_and_nested_components_separately(tmp_path)
         nested_component_id = nested_component_response.headers["location"].rsplit(
             "/", 1
         )[-1]
+        nested_component_url = nested_component_response.headers["location"]
+        deeply_nested_response = client.post(
+            "/items",
+            data={
+                "title": "Nested sensor",
+                "kind": "component",
+                "short_name": "SENSOR",
+                "parent_id": nested_component_id,
+                "product_id": product_id,
+            },
+            follow_redirects=False,
+        )
+        deeply_nested_id = deeply_nested_response.headers["location"].rsplit(
+            "/", 1
+        )[-1]
         client.post(
             "/items",
             data={
@@ -231,6 +246,7 @@ def test_product_page_lists_top_level_and_nested_components_separately(tmp_path)
         )
         document_id = document_response.headers["location"].rsplit("/", 1)[-1]
         page = client.get(product_url)
+        nested_page = client.get(nested_component_url)
         script = client.get("/static/products.js")
         styles = client.get("/static/styles.css")
 
@@ -246,9 +262,17 @@ def test_product_page_lists_top_level_and_nested_components_separately(tmp_path)
     top_level_table = page.text.split('<table class="components-table">', 1)[1].split(
         "</table>", 1
     )[0]
+    subcomponents_table = page.text.split(
+        '<table class="components-table subcomponents-table">', 1
+    )[1].split("</table>", 1)[0]
     assert f'href="/items/{nested_component_id}"' not in top_level_table
     assert f'href="/items/{nested_component_id}"' in page.text
     assert "Nested drive" in page.text
+    assert f'href="/items/{nested_component_id}"' in subcomponents_table
+    assert f'href="/items/{deeply_nested_id}"' not in subcomponents_table
+    assert "Nested sensor" not in subcomponents_table
+    assert f'href="/items/{deeply_nested_id}"' in nested_page.text
+    assert "Nested sensor" in nested_page.text
     assert "<th scope=\"col\">Parent</th>" in page.text
     assert f'data-delete-url="/components/{nested_component_id}/delete"' in page.text
     assert "Nested requirement" not in page.text
