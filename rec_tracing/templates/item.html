@@ -103,6 +103,8 @@
                     <th scope="col">Allocated to</th>
                     <th scope="col">Verification method</th>
                     <th scope="col">Result</th>
+                    <th scope="col">Traced to</th>
+                    <th scope="col">Traced from</th>
                     <th scope="col"><span class="visually-hidden">Actions</span></th>
                   </tr>
                 </thead>
@@ -118,6 +120,26 @@
                       <td>{{ requirement.allocated_to or "—" }}</td>
                       <td>{{ requirement.verification_method or "—" }}</td>
                       <td>{{ requirement.result or "—" }}</td>
+                      <td>
+                        {% for target in requirement_trace_targets_by_id[requirement.id] %}
+                          {% if not loop.first %}, {% endif %}
+                          <a href="/items/{{ target.id }}">
+                            <code>{{ target.requirement_identifier }}</code>
+                          </a>
+                        {% else %}
+                          —
+                        {% endfor %}
+                      </td>
+                      <td>
+                        {% for source in requirement_trace_sources_by_id[requirement.id] %}
+                          {% if not loop.first %}, {% endif %}
+                          <a href="/items/{{ source.id }}">
+                            <code>{{ source.requirement_identifier }}</code>
+                          </a>
+                        {% else %}
+                          —
+                        {% endfor %}
+                      </td>
                       <td class="requirement-actions">
                         <div class="component-row-actions">
                           <button class="icon-button" type="button"
@@ -125,10 +147,12 @@
                                   title="Edit requirement details"
                                   data-open-edit-requirement
                                   data-edit-url="/items/{{ requirement.id }}/requirement-details"
+                                  data-requirement-id="{{ requirement.id }}"
                                   data-function-name="{{ requirement.function_name or '' }}"
                                   data-allocated-to="{{ requirement.allocated_to or '' }}"
                                   data-verification-method="{{ requirement.verification_method or '' }}"
-                                  data-result="{{ requirement.result or '' }}">
+                                  data-result="{{ requirement.result or '' }}"
+                                  data-trace-target-ids="{{ requirement_trace_targets_by_id[requirement.id]|map(attribute='id')|join(',') }}">
                             <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false">
                               <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"></path>
                             </svg>
@@ -184,7 +208,9 @@
             data-function-name="{{ edit_requirement_function_name }}"
             data-allocated-to="{{ edit_requirement_allocated_to }}"
             data-verification-method="{{ edit_requirement_verification_method }}"
-            data-result="{{ edit_requirement_result }}">
+            data-result="{{ edit_requirement_result }}"
+            data-requirement-id="{{ edit_requirement_id }}"
+            data-trace-target-ids="{{ edit_requirement_trace_target_ids|join(',') }}">
       <h2 id="edit-requirement-heading">Edit requirement details</h2>
       {% if requirement_details_error %}
         <p class="error" role="alert">{{ requirement_details_error }}</p>
@@ -208,6 +234,24 @@
         <label for="edit-requirement-result">Result</label>
         <input id="edit-requirement-result" name="result" maxlength="500"
                value="{{ edit_requirement_result }}">
+
+        <fieldset class="trace-targets">
+          <legend>Traces to</legend>
+          {% if traceable_requirements|length > 1 %}
+            {% for target in traceable_requirements %}
+              <label>
+                <input type="checkbox" name="trace_target_ids"
+                       value="{{ target.id }}" data-trace-target-option
+                       {% if target.id in edit_requirement_trace_target_ids %}checked{% endif %}>
+                <code>{{ target.requirement_identifier }}</code> — {{ target.title }}
+              </label>
+            {% endfor %}
+          {% else %}
+            <p class="muted">
+              No other requirements are available in this component branch.
+            </p>
+          {% endif %}
+        </fieldset>
 
         <div class="dialog-actions">
           <button class="button-secondary" type="button" data-cancel-edit-requirement>

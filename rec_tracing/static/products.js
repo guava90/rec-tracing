@@ -112,6 +112,18 @@ setupDialog(
     dialog.querySelector("[name='verification_method']").value =
       source.dataset.verificationMethod;
     dialog.querySelector("[name='result']").value = source.dataset.result;
+    const traceTargetIds = new Set(
+      (source.dataset.traceTargetIds || "").split(",").filter(Boolean),
+    );
+    dialog.querySelectorAll("[data-trace-target-option]").forEach((option) => {
+      const isSelf = option.value === source.dataset.requirementId;
+      option.checked = !isSelf && traceTargetIds.has(option.value);
+      option.disabled = isSelf;
+      const optionLabel = option.closest("label");
+      if (optionLabel) {
+        optionLabel.hidden = isSelf;
+      }
+    });
   },
 );
 setupDialog(

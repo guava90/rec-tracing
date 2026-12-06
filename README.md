@@ -62,7 +62,13 @@ creating a requirement or updated with the row's Edit button. Requirement IDs
 use `R-<component short name>-<serial>` (for example `R-API-001`), with the
 component title used when it has no short name. Serials are numbered per
 component, and the generated ID remains stable if the component short name
-changes later.
+changes later. A requirement can trace to one or more other requirements
+directly assigned to its owning component or any ancestor component in the same
+branch. Requirements in sibling branches and the source requirement itself are
+not available as targets. The requirements table shows both its traced-to
+targets and the requirements traced to it. Existing traces must be updated
+before changing the component hierarchy in a way that would make those links
+invalid.
 
 ## Tests
 

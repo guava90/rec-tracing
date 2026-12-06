@@ -167,6 +167,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         edit_requirement_allocated_to: str = "",
         edit_requirement_verification_method: str = "",
         edit_requirement_result: str = "",
+        edit_requirement_id: str = "",
+        edit_requirement_trace_target_ids: list[str] | None = None,
     ) -> HTMLResponse:
         product = store.get_product(item.product_id or "")
         if product is None:
@@ -180,9 +182,13 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 status_code=500, detail="The Markdown document is missing."
             ) from exc
         requirements_by_function: dict[str | None, list[tuple[Item, str]]] = {}
+        traceable_requirements: list[Item] = []
+        requirement_trace_targets_by_id: dict[str, list[Item]] = {}
+        requirement_trace_sources_by_id: dict[str, list[Item]] = {}
         subcomponents: list[Item] = []
         components: list[Item] = []
         if item.kind == "component":
+            traceable_requirements = store.list_traceable_requirements(item.id)
             components = [
                 child
                 for child in store.list_items(product_id=product.id)
@@ -201,6 +207,12 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 requirements_by_function.setdefault(
                     requirement.function_name, []
                 ).append((requirement, requirement.requirement_identifier))
+                requirement_trace_targets_by_id[requirement.id] = (
+                    store.list_requirement_traces(requirement.id)
+                )
+                requirement_trace_sources_by_id[requirement.id] = (
+                    store.list_requirements_tracing_to(requirement.id)
+                )
         return templates.TemplateResponse(
             request=request,
             name="item.html",
@@ -211,6 +223,9 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 "rendered_markdown": markdown.render(document),
                 "error": error,
                 "requirements_by_function": requirements_by_function,
+                "traceable_requirements": traceable_requirements,
+                "requirement_trace_targets_by_id": requirement_trace_targets_by_id,
+                "requirement_trace_sources_by_id": requirement_trace_sources_by_id,
                 "subcomponents": subcomponents,
                 "components": components,
                 "open_create_requirement_dialog": open_create_requirement_dialog,
@@ -238,6 +253,10 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 "edit_requirement_allocated_to": edit_requirement_allocated_to,
                 "edit_requirement_verification_method": edit_requirement_verification_method,
                 "edit_requirement_result": edit_requirement_result,
+                "edit_requirement_id": edit_requirement_id,
+                "edit_requirement_trace_target_ids": (
+                    edit_requirement_trace_target_ids or []
+                ),
             },
             status_code=status_code,
         )
@@ -515,6 +534,9 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         )
         result = str(form.get("result", "")).strip() or None
         return_to_parent = str(form.get("return_to_parent", "")) == "true"
+        trace_target_ids = [
+            str(target_id) for target_id in form.getlist("trace_target_ids")
+        ]
         try:
             store.update_requirement_details(
                 item_id,
@@ -522,6 +544,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 allocated_to,
                 verification_method,
                 result,
+                trace_target_ids,
             )
         except ValueError as exc:
             if return_to_parent and item.parent_id is not None:
@@ -541,6 +564,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                     edit_requirement_allocated_to=allocated_to or "",
                     edit_requirement_verification_method=verification_method or "",
                     edit_requirement_result=result or "",
+                    edit_requirement_id=item.id,
+                    edit_requirement_trace_target_ids=trace_target_ids,
                 )
             return render_item(request, item, error=str(exc), status_code=400)
         if return_to_parent and item.parent_id is not None:

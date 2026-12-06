@@ -116,6 +116,22 @@ class CatalogStore:
                 )
                 """
             )
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS requirement_traces (
+                    source_requirement_id TEXT NOT NULL
+                        REFERENCES items(id) ON DELETE CASCADE,
+                    target_requirement_id TEXT NOT NULL
+                        REFERENCES items(id) ON DELETE CASCADE,
+                    PRIMARY KEY (source_requirement_id, target_requirement_id),
+                    CHECK(source_requirement_id != target_requirement_id)
+                )
+                """
+            )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS requirement_traces_target_id_idx "
+                "ON requirement_traces(target_requirement_id)"
+            )
             existing_columns = {
                 row["name"] for row in connection.execute("PRAGMA table_info(items)")
             }
@@ -802,10 +818,137 @@ class CatalogStore:
                 "WHERE id = ?",
                 (title, short_name, subtype, focus, parent_id, item_id),
             )
+            traced_requirements = connection.execute(
+                """
+                WITH RECURSIVE subtree(id) AS (
+                    SELECT ?
+                    UNION
+                    SELECT items.id
+                    FROM items
+                    JOIN subtree ON items.parent_id = subtree.id
+                    WHERE items.kind = 'component'
+                )
+                SELECT requirements.parent_id AS component_id,
+                       requirement_traces.target_requirement_id
+                FROM subtree
+                JOIN items AS requirements
+                    ON requirements.parent_id = subtree.id
+                    AND requirements.kind = 'requirement'
+                JOIN requirement_traces
+                    ON requirement_traces.source_requirement_id = requirements.id
+                """,
+                (item_id,),
+            ).fetchall()
+            for trace in traced_requirements:
+                available_ids = self._traceable_requirement_ids(
+                    connection, trace["component_id"]
+                )
+                if trace["target_requirement_id"] not in available_ids:
+                    raise ValueError(
+                        "This change would make existing requirement traces invalid. "
+                        "Update those traces first."
+                    )
         updated = self.get_item(item_id)
         if updated is None:
             raise RuntimeError("The component disappeared while updating its details.")
         return updated
+
+    @staticmethod
+    def _traceable_requirement_ids(
+        connection: sqlite3.Connection, component_id: str
+    ) -> set[str]:
+        return {
+            row["id"]
+            for row in connection.execute(
+                """
+                WITH RECURSIVE ancestors(id, parent_id) AS (
+                    SELECT id, parent_id
+                    FROM items
+                    WHERE id = ? AND kind = 'component'
+                    UNION ALL
+                    SELECT parent.id, parent.parent_id
+                    FROM items AS parent
+                    JOIN ancestors ON parent.id = ancestors.parent_id
+                    WHERE parent.kind = 'component'
+                )
+                SELECT requirements.id
+                FROM ancestors
+                JOIN items AS requirements
+                    ON requirements.parent_id = ancestors.id
+                    AND requirements.kind = 'requirement'
+                """,
+                (component_id,),
+            )
+        }
+
+    def list_traceable_requirements(self, component_id: str) -> list[Item]:
+        component = self.get_item(component_id)
+        if component is None:
+            raise KeyError(component_id)
+        if component.kind != "component":
+            raise ValueError("Requirements can only be traced from a component.")
+        with self._connection() as connection:
+            target_ids = self._traceable_requirement_ids(connection, component_id)
+        requirements = [
+            requirement
+            for target_id in target_ids
+            if (requirement := self.get_item(target_id)) is not None
+        ]
+        return sorted(
+            requirements,
+            key=lambda requirement: (
+                requirement.requirement_identifier or "",
+                requirement.id,
+            ),
+        )
+
+    def list_requirement_traces(self, requirement_id: str) -> list[Item]:
+        with self._connection() as connection:
+            target_ids = [
+                row["target_requirement_id"]
+                for row in connection.execute(
+                    "SELECT target_requirement_id FROM requirement_traces "
+                    "WHERE source_requirement_id = ? "
+                    "ORDER BY target_requirement_id",
+                    (requirement_id,),
+                )
+            ]
+        requirements = [
+            requirement
+            for target_id in target_ids
+            if (requirement := self.get_item(target_id)) is not None
+        ]
+        return sorted(
+            requirements,
+            key=lambda requirement: (
+                requirement.requirement_identifier or "",
+                requirement.id,
+            ),
+        )
+
+    def list_requirements_tracing_to(self, requirement_id: str) -> list[Item]:
+        with self._connection() as connection:
+            source_ids = [
+                row["source_requirement_id"]
+                for row in connection.execute(
+                    "SELECT source_requirement_id FROM requirement_traces "
+                    "WHERE target_requirement_id = ? "
+                    "ORDER BY source_requirement_id",
+                    (requirement_id,),
+                )
+            ]
+        requirements = [
+            requirement
+            for source_id in source_ids
+            if (requirement := self.get_item(source_id)) is not None
+        ]
+        return sorted(
+            requirements,
+            key=lambda requirement: (
+                requirement.requirement_identifier or "",
+                requirement.id,
+            ),
+        )
 
     def update_requirement_details(
         self,
@@ -814,6 +957,7 @@ class CatalogStore:
         allocated_to: str | None,
         verification_method: str | None,
         result: str | None,
+        trace_target_ids: list[str] | None = None,
     ) -> Item:
         item = self.get_item(item_id)
         if item is None:
@@ -826,12 +970,39 @@ class CatalogStore:
             verification_method, "Verification methods"
         )
         result = self._validate_requirement_text(result, "Results")
+        if trace_target_ids is not None:
+            if item.parent_id is None:
+                raise ValueError("Requirements must belong to a component.")
+            available_ids = {
+                requirement.id
+                for requirement in self.list_traceable_requirements(item.parent_id)
+                if requirement.id != item_id
+            }
+            invalid_targets = set(trace_target_ids) - available_ids
+            if invalid_targets:
+                raise ValueError(
+                    "Trace links must target requirements in the same component "
+                    "branch as the source requirement."
+                )
         with self._connection() as connection:
             connection.execute(
                 "UPDATE items SET function_name = ?, allocated_to = ?, "
                 "verification_method = ?, result = ? WHERE id = ?",
                 (function_name, allocated_to, verification_method, result, item_id),
             )
+            if trace_target_ids is not None:
+                connection.execute(
+                    "DELETE FROM requirement_traces WHERE source_requirement_id = ?",
+                    (item_id,),
+                )
+                connection.executemany(
+                    "INSERT INTO requirement_traces "
+                    "(source_requirement_id, target_requirement_id) VALUES (?, ?)",
+                    [
+                        (item_id, target_id)
+                        for target_id in dict.fromkeys(trace_target_ids)
+                    ],
+                )
         updated = self.get_item(item_id)
         if updated is None:
             raise RuntimeError("The requirement disappeared while updating its details.")

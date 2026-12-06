@@ -843,6 +843,114 @@ def test_requirement_details_can_be_edited_from_component_table(tmp_path):
     assert "Pass" in updated_page.text
 
 
+def test_requirement_trace_dialog_lists_targets_saves_links_and_preserves_selection(
+    tmp_path,
+):
+    with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
+        product_url = create_product(client)
+        product_id = product_url.rsplit("/", 1)[-1]
+
+        def create_item(title, kind, parent_id=None, **extra):
+            response = client.post(
+                "/items",
+                data={
+                    "title": title,
+                    "kind": kind,
+                    "parent_id": parent_id or "",
+                    "product_id": product_id,
+                    **extra,
+                },
+                follow_redirects=False,
+            )
+            assert response.status_code == 303
+            return response.headers["location"].rsplit("/", 1)[-1]
+
+        distant_documentation_id = create_item(
+            "Distant documentation",
+            "component",
+            short_name="DISTANT",
+            subtype="documentation",
+            focus="requirements",
+        )
+        distant_target_id = create_item(
+            "Distant target", "requirement", distant_documentation_id
+        )
+        sibling_component_id = create_item(
+            "Sibling component",
+            "component",
+            distant_documentation_id,
+            short_name="SIBLING",
+        )
+        sibling_target_id = create_item(
+            "Sibling target", "requirement", sibling_component_id
+        )
+        documentation_id = create_item(
+            "Nearest documentation",
+            "component",
+            distant_documentation_id,
+            short_name="NEAREST",
+            subtype="documentation",
+            focus="requirements",
+        )
+        first_target_id = create_item("First target", "requirement", documentation_id)
+        second_target_id = create_item("Second target", "requirement", documentation_id)
+        implementation_id = create_item(
+            "Implementation", "component", documentation_id, short_name="IMPL"
+        )
+        source_id = create_item("Source requirement", "requirement", implementation_id)
+        component_url = f"/items/{implementation_id}"
+        requirement_url = f"/items/{source_id}"
+
+        component_page = client.get(component_url)
+        invalid_response = client.post(
+            f"{requirement_url}/requirement-details",
+            data={
+                "function_name": "Implementation",
+                "return_to_parent": "true",
+                "trace_target_ids": [first_target_id, sibling_target_id],
+            },
+        )
+        update_response = client.post(
+            f"{requirement_url}/requirement-details",
+            data={
+                "function_name": "Implementation",
+                "return_to_parent": "true",
+                "trace_target_ids": [first_target_id, second_target_id],
+            },
+            follow_redirects=False,
+        )
+        updated_page = client.get(component_url)
+        documentation_page = client.get(f"/items/{documentation_id}")
+
+    assert f'value="{first_target_id}" data-trace-target-option' in component_page.text
+    assert f'value="{second_target_id}" data-trace-target-option' in component_page.text
+    assert f'value="{distant_target_id}" data-trace-target-option' in component_page.text
+    assert f'value="{sibling_target_id}" data-trace-target-option' not in component_page.text
+    assert invalid_response.status_code == 400
+    assert "Trace links must target requirements" in invalid_response.text
+    assert f'data-trace-target-ids="{first_target_id},{sibling_target_id}"' in (
+        invalid_response.text
+    )
+    assert f'value="{first_target_id}" data-trace-target-option' in (
+        invalid_response.text
+    )
+    assert "checked>" in invalid_response.text
+    assert update_response.status_code == 303
+    assert update_response.headers["location"] == component_url
+    assert "<th scope=\"col\">Traced to</th>" in updated_page.text
+    assert "<th scope=\"col\">Traced from</th>" in updated_page.text
+    assert f'href="/items/{first_target_id}"' in updated_page.text
+    assert f'href="/items/{second_target_id}"' in updated_page.text
+    assert (
+        f'data-trace-target-ids="{first_target_id},{second_target_id}"'
+        in updated_page.text
+        or f'data-trace-target-ids="{second_target_id},{first_target_id}"'
+        in updated_page.text
+    )
+    assert documentation_page.text.count(f'href="/items/{source_id}"') == 2
+    assert f'R-IMPL-001' in documentation_page.text
+
+
 def test_requirement_table_delete_button_confirms_and_deletes_requirement(tmp_path):
     with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
         product_url = create_product(client)

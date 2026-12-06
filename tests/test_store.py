@@ -335,6 +335,217 @@ def test_requirement_details_can_be_changed_or_cleared(tmp_path):
         store.update_requirement_details(requirement.id, "f" * 101, None, None, None)
 
 
+def test_requirement_traces_include_ancestor_branch_but_not_siblings(tmp_path):
+    store = CatalogStore(tmp_path)
+    store.initialize()
+    product = store.create_product("Product")
+    root_component = store.create_item(
+        "Root component",
+        "component",
+        product_id=product.id,
+        short_name="ROOT",
+        subtype="software",
+        focus="code",
+    )
+    root_target = store.create_item(
+        "Root target", "requirement", parent_id=root_component.id
+    )
+    middle_component = store.create_item(
+        "Middle component",
+        "component",
+        parent_id=root_component.id,
+        product_id=product.id,
+        short_name="MIDDLE",
+        subtype="documentation",
+        focus="design",
+    )
+    middle_target = store.create_item(
+        "Middle target", "requirement", parent_id=middle_component.id
+    )
+    source_component = store.create_item(
+        "Implementation",
+        "component",
+        parent_id=middle_component.id,
+        product_id=product.id,
+        short_name="IMPL",
+    )
+    owner_target = store.create_item(
+        "Owner target", "requirement", parent_id=source_component.id
+    )
+    source = store.create_item(
+        "Implement behavior", "requirement", parent_id=source_component.id
+    )
+    sibling_component = store.create_item(
+        "Sibling implementation",
+        "component",
+        parent_id=middle_component.id,
+        product_id=product.id,
+        short_name="SIBLING",
+    )
+    sibling_target = store.create_item(
+        "Sibling target", "requirement", parent_id=sibling_component.id
+    )
+
+    traceable = store.list_traceable_requirements(source_component.id)
+    updated = store.update_requirement_details(
+        source.id,
+        None,
+        None,
+        None,
+        None,
+        [middle_target.id, root_target.id, owner_target.id, owner_target.id],
+    )
+    saved_traces = CatalogStore(tmp_path).list_requirement_traces(source.id)
+
+    assert {requirement.id for requirement in traceable} == {
+        root_target.id,
+        middle_target.id,
+        owner_target.id,
+        source.id,
+    }
+    assert updated.id == source.id
+    assert {requirement.id for requirement in saved_traces} == {
+        root_target.id,
+        middle_target.id,
+        owner_target.id,
+    }
+    assert [
+        item.id for item in store.list_requirements_tracing_to(root_target.id)
+    ] == [source.id]
+    assert [
+        item.id for item in store.list_requirements_tracing_to(middle_target.id)
+    ] == [source.id]
+    assert [
+        item.id for item in store.list_requirements_tracing_to(owner_target.id)
+    ] == [source.id]
+    assert store.list_requirements_tracing_to(sibling_target.id) == []
+    with pytest.raises(ValueError, match="same component branch"):
+        store.update_requirement_details(
+            source.id, None, None, None, None, [sibling_target.id]
+        )
+    with pytest.raises(ValueError, match="same component branch"):
+        store.update_requirement_details(source.id, None, None, None, None, [source.id])
+
+
+def test_requirement_traces_include_targets_above_empty_intermediate_component(
+    tmp_path,
+):
+    store = CatalogStore(tmp_path)
+    store.initialize()
+    product = store.create_product("Product")
+    root_component = store.create_item(
+        "Root component",
+        "component",
+        product_id=product.id,
+        short_name="ROOT",
+        subtype="software",
+        focus="code",
+    )
+    ancestor_target = store.create_item(
+        "Ancestor target", "requirement", parent_id=root_component.id
+    )
+    middle_component = store.create_item(
+        "Empty documentation",
+        "component",
+        parent_id=root_component.id,
+        product_id=product.id,
+        short_name="EMPTY",
+        subtype="documentation",
+        focus="requirements",
+    )
+    source_component = store.create_item(
+        "Implementation",
+        "component",
+        parent_id=middle_component.id,
+        product_id=product.id,
+        short_name="IMPL",
+    )
+    source = store.create_item(
+        "Implement behavior", "requirement", parent_id=source_component.id
+    )
+
+    assert {
+        item.id for item in store.list_traceable_requirements(source_component.id)
+    } == {ancestor_target.id, source.id}
+    updated = store.update_requirement_details(
+        source.id, None, None, None, None, [ancestor_target.id]
+    )
+    assert updated.id == source.id
+
+
+def test_requirement_cannot_trace_to_itself(tmp_path):
+    store = CatalogStore(tmp_path)
+    store.initialize()
+    product = store.create_product("Product")
+    documentation = store.create_item(
+        "Documentation",
+        "component",
+        product_id=product.id,
+        short_name="DOC",
+        subtype="documentation",
+        focus="requirements",
+    )
+    source = store.create_item("Source", "requirement", parent_id=documentation.id)
+    target = store.create_item("Target", "requirement", parent_id=documentation.id)
+
+    assert {item.id for item in store.list_traceable_requirements(documentation.id)} == {
+        source.id,
+        target.id,
+    }
+    with pytest.raises(ValueError, match="same component branch"):
+        store.update_requirement_details(
+            source.id, None, None, None, None, [source.id]
+        )
+
+
+def test_component_changes_cannot_invalidate_existing_requirement_traces(tmp_path):
+    store = CatalogStore(tmp_path)
+    store.initialize()
+    product = store.create_product("Product")
+    documentation = store.create_item(
+        "Documentation",
+        "component",
+        product_id=product.id,
+        short_name="DOC",
+        subtype="documentation",
+        focus="requirements",
+    )
+    target = store.create_item("Target", "requirement", parent_id=documentation.id)
+    implementation = store.create_item(
+        "Implementation",
+        "component",
+        parent_id=documentation.id,
+        product_id=product.id,
+        short_name="IMPL",
+    )
+    source = store.create_item("Source", "requirement", parent_id=implementation.id)
+    store.update_requirement_details(
+        source.id, None, None, None, None, [target.id]
+    )
+    other_branch = store.create_item(
+        "Other branch",
+        "component",
+        product_id=product.id,
+        short_name="OTHER",
+    )
+
+    with pytest.raises(ValueError, match="existing requirement traces"):
+        store.update_component_details(
+            implementation.id,
+            "IMPL",
+            "software",
+            "requirements",
+            parent_id=other_branch.id,
+        )
+
+    saved_implementation = store.get_item(implementation.id)
+    assert saved_implementation is not None
+    assert saved_implementation.parent_id == documentation.id
+    assert [item.id for item in store.list_requirement_traces(source.id)] == [
+        target.id
+    ]
+
+
 def test_requirement_identifier_uses_component_short_name_and_remains_stable(tmp_path):
     store = CatalogStore(tmp_path)
     store.initialize()
