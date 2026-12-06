@@ -41,6 +41,15 @@ setupDialog(
   "[data-open-create-item]",
   "[data-cancel-create-item]",
 );
+const itemKind = document.querySelector("#kind");
+const componentShortName = document.querySelector("[data-component-short-name]");
+if (itemKind instanceof HTMLSelectElement && componentShortName instanceof HTMLInputElement) {
+  const updateShortNameRequirement = () => {
+    componentShortName.required = itemKind.value === "component";
+  };
+  itemKind.addEventListener("change", updateShortNameRequirement);
+  updateShortNameRequirement();
+}
 setupDialog(
   "[data-create-requirement-dialog]",
   "[data-open-create-requirement]",

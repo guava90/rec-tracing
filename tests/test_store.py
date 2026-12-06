@@ -8,7 +8,12 @@ from rec_tracing.store import CatalogStore
 def create_component(store, title, product_id=None):
     if product_id is None:
         product_id = store.create_product("Product").id
-    return store.create_item(title, "component", product_id=product_id)
+    return store.create_item(
+        title,
+        "component",
+        product_id=product_id,
+        short_name=title[:32].upper(),
+    )
 
 
 def test_component_metadata_persists(tmp_path):
@@ -33,6 +38,22 @@ def test_component_metadata_persists(tmp_path):
     assert saved.short_name == "GUIDE"
     assert saved.subtype == "documentation"
     assert saved.focus == "design"
+
+
+def test_components_require_short_names_on_create_and_update(tmp_path):
+    store = CatalogStore(tmp_path)
+    store.initialize()
+    product = store.create_product("Product")
+
+    with pytest.raises(ValueError, match="Enter a short name"):
+        store.create_item("Unnamed", "component", product_id=product.id)
+    with pytest.raises(ValueError, match="Enter a short name"):
+        store.create_item("Blank", "component", product_id=product.id, short_name=" ")
+
+    component = create_component(store, "Named", product.id)
+    with pytest.raises(ValueError, match="Enter a short name"):
+        store.update_component_details(component.id, "", "software", "requirements")
+    assert store.get_item(component.id).short_name == "NAMED"
 
 
 def test_legacy_components_receive_metadata_defaults(tmp_path):
@@ -105,6 +126,7 @@ def test_component_lists_only_direct_requirements_by_function(tmp_path):
     nested_component = store.create_item(
         "Identity",
         "component",
+        short_name="IDENTITY",
         parent_id=component.id,
         product_id=product.id,
     )
@@ -236,9 +258,15 @@ def test_deleting_component_removes_descendants_and_documents(tmp_path):
     store = CatalogStore(tmp_path)
     store.initialize()
     product = store.create_product("Product")
-    component = store.create_item("System", "component", product_id=product.id)
+    component = store.create_item(
+        "System", "component", product_id=product.id, short_name="SYSTEM"
+    )
     nested_component = store.create_item(
-        "Subsystem", "component", parent_id=component.id, product_id=product.id
+        "Subsystem",
+        "component",
+        parent_id=component.id,
+        product_id=product.id,
+        short_name="SUBSYSTEM",
     )
     requirement = store.create_item(
         "System requirement", "requirement", parent_id=nested_component.id
@@ -263,7 +291,9 @@ def test_requirement_cannot_be_a_parent(tmp_path):
     requirement = store.create_item("Fast startup", "requirement", component.id)
 
     with pytest.raises(ValueError, match="only be placed under a component"):
-        store.create_item("Child", "component", requirement.id)
+        store.create_item(
+            "Child", "component", requirement.id, short_name="CHILD"
+        )
 
 
 def test_markdown_size_limit_is_reported(tmp_path):
@@ -284,6 +314,7 @@ def test_component_rejects_unknown_subtype_or_focus(tmp_path):
             "Engine",
             "component",
             product_id=store.create_product("Product").id,
+            short_name="COMPONENT",
             subtype="hardware",
         )
 
@@ -292,6 +323,7 @@ def test_component_rejects_unknown_subtype_or_focus(tmp_path):
             "Engine",
             "component",
             product_id=store.create_product("Other product").id,
+            short_name="COMPONENT",
             focus="tests",
         )
 
@@ -358,4 +390,5 @@ def test_nested_component_cannot_belong_to_another_product(tmp_path):
             "component",
             parent_id=parent.id,
             product_id=second_product.id,
+            short_name="CHILD",
         )

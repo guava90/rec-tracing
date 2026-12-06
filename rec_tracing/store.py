@@ -384,6 +384,8 @@ class CatalogStore:
                     f"Short names must be {MAX_SHORT_NAME_LENGTH} characters or fewer."
                 )
         if kind == "component":
+            if short_name is None:
+                raise ValueError("Enter a short name for the component.")
             self._validate_component_details(subtype, focus)
             function_name = None
             allocated_to = None
@@ -626,12 +628,13 @@ class CatalogStore:
             raise KeyError(item_id)
         if item.kind != "component":
             raise ValueError("Only components have component details.")
-        if short_name is not None:
-            short_name = short_name.strip() or None
-            if short_name is not None and len(short_name) > MAX_SHORT_NAME_LENGTH:
-                raise ValueError(
-                    f"Short names must be {MAX_SHORT_NAME_LENGTH} characters or fewer."
-                )
+        short_name = short_name.strip() if short_name is not None else ""
+        if not short_name:
+            raise ValueError("Enter a short name for the component.")
+        if len(short_name) > MAX_SHORT_NAME_LENGTH:
+            raise ValueError(
+                f"Short names must be {MAX_SHORT_NAME_LENGTH} characters or fewer."
+            )
         self._validate_component_details(subtype, focus)
         with self._connection() as connection:
             connection.execute(

@@ -23,6 +23,7 @@ def test_web_flow_saves_and_safely_renders_markdown(tmp_path):
             data={
                 "title": "Engine",
                 "kind": "component",
+                "short_name": "ENGINE",
                 "parent_id": "",
                 "product_id": product_id,
             },
@@ -91,9 +92,30 @@ def test_product_page_uses_a_create_item_dialog(tmp_path):
     assert 'data-create-item-dialog' in page.text
     assert 'data-cancel-create-item' in page.text
     assert 'action="/items"' in page.text
+    assert 'data-component-short-name' in page.text
+    assert 'required data-component-short-name' in page.text
     assert "/static/products.js?v=" in page.text
     assert script.status_code == 200
     assert '"[data-create-item-dialog]"' in script.text
+    assert 'componentShortName.required = itemKind.value === "component"' in script.text
+
+
+def test_component_creation_rejects_missing_short_name(tmp_path):
+    with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
+        product_url = create_product(client)
+        product_id = product_url.rsplit("/", 1)[-1]
+        response = client.post(
+            "/items",
+            data={
+                "title": "Unnamed component",
+                "kind": "component",
+                "product_id": product_id,
+            },
+        )
+
+    assert response.status_code == 400
+    assert 'data-open-on-load="true"' in response.text
+    assert "Enter a short name for the component." in response.text
 
 
 def test_component_page_has_create_requirement_dialog(tmp_path):
@@ -105,6 +127,7 @@ def test_component_page_has_create_requirement_dialog(tmp_path):
             data={
                 "title": "Platform",
                 "kind": "component",
+                "short_name": "PLAT",
                 "product_id": product_id,
             },
             follow_redirects=False,
@@ -154,6 +177,7 @@ def test_product_page_lists_only_top_level_components_and_documents(tmp_path):
             data={
                 "title": "Nested drive",
                 "kind": "component",
+                "short_name": "DRIVE",
                 "parent_id": component_id,
                 "product_id": product_id,
             },
@@ -218,6 +242,7 @@ def test_deleting_top_level_component_removes_nested_items_and_documents(tmp_pat
             data={
                 "title": "System",
                 "kind": "component",
+                "short_name": "SYS",
                 "product_id": product_id,
             },
             follow_redirects=False,
@@ -229,6 +254,7 @@ def test_deleting_top_level_component_removes_nested_items_and_documents(tmp_pat
             data={
                 "title": "Subsystem",
                 "kind": "component",
+                "short_name": "SUB",
                 "parent_id": component_id,
                 "product_id": product_id,
             },
@@ -530,6 +556,7 @@ def test_products_are_listed_before_scoped_component_trees(tmp_path):
             data={
                 "title": "Visible component",
                 "kind": "component",
+                "short_name": "VISIBLE",
                 "parent_id": "",
                 "product_id": first_product_id,
             },

@@ -31,9 +31,9 @@
     <section class="panel" aria-labelledby="details-heading">
       <h2 id="details-heading">Component details</h2>
       <form method="post" action="/items/{{ item.id }}/details">
-        <label for="short_name">Short name (optional)</label>
+        <label for="short_name">Short name</label>
         <input id="short_name" name="short_name" maxlength="32"
-               value="{{ item.short_name or '' }}" placeholder="e.g. API">
+               value="{{ item.short_name or '' }}" placeholder="e.g. API" required>
 
         <label for="subtype">Component subtype</label>
         <select id="subtype" name="subtype">

@@ -110,8 +110,9 @@
       <label for="result">Result (for requirements)</label>
       <input id="result" name="result" maxlength="500">
 
-      <label for="short_name">Short name (optional)</label>
-      <input id="short_name" name="short_name" maxlength="32" placeholder="e.g. API">
+      <label for="short_name">Short name (required for components)</label>
+      <input id="short_name" name="short_name" maxlength="32" placeholder="e.g. API"
+             required data-component-short-name>
 
       <p class="muted">Subtype and primary focus apply to components only.</p>
       <label for="subtype">Component subtype</label>
