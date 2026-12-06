@@ -47,7 +47,8 @@ components can be nested beneath other components. Components require a short
 name and have a subtype (software, documentation, or container) and a primary
 focus (requirements, design, or code). The short text, short name, subtype, and focus
 can be changed from the component row's edit dialog on the product page.
-Existing imported components without a short name can be assigned one there.
+Subcomponents can also be moved to another parent component there. Existing
+imported components without a short name can be assigned one there.
 Each item has a Markdown document that can be edited in the browser.
 Existing components from earlier versions are grouped under an "Imported
 components" product.

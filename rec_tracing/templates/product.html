@@ -47,6 +47,8 @@
                             title="Edit component details"
                             data-open-edit-component
                             data-edit-url="/items/{{ item.id }}/details"
+                            data-component-id="{{ item.id }}"
+                            data-parent-id="{{ item.parent_id or '' }}"
                             data-title="{{ item.title }}"
                             data-short-name="{{ item.short_name or '' }}"
                             data-subtype="{{ item.subtype or 'software' }}"
@@ -105,6 +107,8 @@
                             title="Edit component details"
                             data-open-edit-component
                             data-edit-url="/items/{{ item.id }}/details"
+                            data-component-id="{{ item.id }}"
+                            data-parent-id="{{ parent.id }}"
                             data-title="{{ item.title }}"
                             data-short-name="{{ item.short_name or '' }}"
                             data-subtype="{{ item.subtype or 'software' }}"
@@ -184,6 +188,16 @@
         <option value="requirements" {% if edit_component_focus == "requirements" %}selected{% endif %}>Requirements</option>
         <option value="design" {% if edit_component_focus == "design" %}selected{% endif %}>Design</option>
         <option value="code" {% if edit_component_focus == "code" %}selected{% endif %}>Code</option>
+      </select>
+
+      <label for="edit-parent-id">Parent component</label>
+      <select id="edit-parent-id" name="parent_id">
+        <option value="" {% if not edit_component_parent_id %}selected{% endif %}>None (top-level component)</option>
+        {% for component in components %}
+          <option value="{{ component.id }}" {% if edit_component_parent_id == component.id %}selected{% endif %}>
+            {{ component.title }}
+          </option>
+        {% endfor %}
       </select>
 
       <div class="dialog-actions">

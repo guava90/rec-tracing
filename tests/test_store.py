@@ -56,6 +56,63 @@ def test_components_require_short_names_on_create_and_update(tmp_path):
     assert store.get_item(component.id).short_name == "NAMED"
 
 
+def test_component_parent_can_be_changed_without_creating_cycles(tmp_path):
+    store = CatalogStore(tmp_path)
+    store.initialize()
+    product = store.create_product("Product")
+    first_parent = create_component(store, "First parent", product.id)
+    second_parent = create_component(store, "Second parent", product.id)
+    child = store.create_item(
+        "Child",
+        "component",
+        parent_id=first_parent.id,
+        product_id=product.id,
+        short_name="CHILD",
+    )
+    grandchild = store.create_item(
+        "Grandchild",
+        "component",
+        parent_id=child.id,
+        product_id=product.id,
+        short_name="GRANDCHILD",
+    )
+
+    moved = store.update_component_details(
+        child.id,
+        "CHILD",
+        "software",
+        "requirements",
+        parent_id=second_parent.id,
+    )
+
+    assert moved.parent_id == second_parent.id
+    with pytest.raises(ValueError, match="descendants"):
+        store.update_component_details(
+            second_parent.id,
+            second_parent.short_name,
+            "software",
+            "requirements",
+            parent_id=grandchild.id,
+        )
+    with pytest.raises(ValueError, match="own parent"):
+        store.update_component_details(
+            child.id,
+            "CHILD",
+            "software",
+            "requirements",
+            parent_id=child.id,
+        )
+
+    promoted = store.update_component_details(
+        child.id,
+        "CHILD",
+        "software",
+        "requirements",
+        parent_id=None,
+    )
+    assert promoted.parent_id is None
+
+
 def test_legacy_components_receive_metadata_defaults(tmp_path):
     database_path = tmp_path / "catalog.sqlite3"
     with sqlite3.connect(database_path) as connection:

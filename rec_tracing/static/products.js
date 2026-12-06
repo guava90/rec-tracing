@@ -130,6 +130,12 @@ setupDialog(
   "[data-cancel-edit-component]",
   (dialog, source) => {
     dialog.querySelector("form").action = source.dataset.editUrl;
+    const parentSelect = dialog.querySelector("[name='parent_id']");
+    parentSelect.value = source.dataset.parentId || "";
+    parentSelect.querySelectorAll("option").forEach((option) => {
+      option.disabled =
+        source !== dialog && option.value === source.dataset.componentId;
+    });
     dialog.querySelector("[name='title']").value = source.dataset.title;
     dialog.querySelector("[name='short_name']").value = source.dataset.shortName;
     dialog.querySelector("[name='subtype']").value = source.dataset.subtype;

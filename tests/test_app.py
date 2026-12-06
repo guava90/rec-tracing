@@ -543,6 +543,100 @@ def test_component_metadata_can_be_created_and_updated(tmp_path):
         assert 'data-subtype="container"' in product_page.text
 
 
+def test_subcomponent_parent_can_be_changed_in_the_edit_dialog(tmp_path):
+    with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
+        product_url = create_product(client)
+        product_id = product_url.rsplit("/", 1)[-1]
+        first_parent_response = client.post(
+            "/items",
+            data={
+                "title": "First parent",
+                "kind": "component",
+                "short_name": "FIRST",
+                "product_id": product_id,
+            },
+            follow_redirects=False,
+        )
+        first_parent_url = first_parent_response.headers["location"]
+        first_parent_id = first_parent_url.rsplit("/", 1)[-1]
+        second_parent_response = client.post(
+            "/items",
+            data={
+                "title": "Second parent",
+                "kind": "component",
+                "short_name": "SECOND",
+                "product_id": product_id,
+            },
+            follow_redirects=False,
+        )
+        second_parent_url = second_parent_response.headers["location"]
+        second_parent_id = second_parent_url.rsplit("/", 1)[-1]
+        child_response = client.post(
+            "/items",
+            data={
+                "title": "Child component",
+                "kind": "component",
+                "short_name": "CHILD",
+                "parent_id": first_parent_id,
+                "product_id": product_id,
+            },
+            follow_redirects=False,
+        )
+        child_url = child_response.headers["location"]
+        child_id = child_url.rsplit("/", 1)[-1]
+        grandchild_response = client.post(
+            "/items",
+            data={
+                "title": "Grandchild component",
+                "kind": "component",
+                "short_name": "GRANDCHILD",
+                "parent_id": child_id,
+                "product_id": product_id,
+            },
+            follow_redirects=False,
+        )
+        grandchild_id = grandchild_response.headers["location"].rsplit("/", 1)[-1]
+        product_page = client.get(product_url)
+        child_page = client.get(child_url)
+        move_response = client.post(
+            f"{child_url}/details",
+            data={
+                "title": "Child component",
+                "short_name": "CHILD",
+                "subtype": "software",
+                "focus": "requirements",
+                "parent_id": second_parent_id,
+            },
+            follow_redirects=False,
+        )
+        updated_second_parent_page = client.get(second_parent_url)
+        invalid_move_response = client.post(
+            f"{second_parent_url}/details",
+            data={
+                "title": "Second parent",
+                "short_name": "SECOND",
+                "subtype": "software",
+                "focus": "requirements",
+                "parent_id": grandchild_id,
+            },
+        )
+
+    assert f'data-component-id="{child_id}"' in product_page.text
+    assert f'data-parent-id="{first_parent_id}"' in product_page.text
+    assert f'value="{second_parent_id}"' in product_page.text
+    assert f'data-parent-id="{child_id}"' in child_page.text
+    assert 'id="edit-parent-id"' in child_page.text
+    assert f'value="{second_parent_id}"' in child_page.text
+    assert move_response.status_code == 303
+    assert move_response.headers["location"] == second_parent_url
+    assert "Child component" in updated_second_parent_page.text
+    assert f'data-parent-id="{second_parent_id}"' in updated_second_parent_page.text
+    assert invalid_move_response.status_code == 400
+    assert 'data-open-on-load="true"' in invalid_move_response.text
+    assert "A component cannot be placed under one of its descendants." in invalid_move_response.text
+    assert f'<option value="{grandchild_id}" selected>' in invalid_move_response.text
+
+
 def test_component_page_groups_only_direct_requirements_by_function(tmp_path):
     with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
         product_url = create_product(client)

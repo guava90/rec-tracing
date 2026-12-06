@@ -98,6 +98,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         edit_component_short_name: str = "",
         edit_component_subtype: str = "software",
         edit_component_focus: str = "requirements",
+        edit_component_parent_id: str = "",
     ) -> HTMLResponse:
         items = store.list_items(product_id=product.id)
         items_by_id = {item.id: item for item in items}
@@ -131,6 +132,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 "edit_component_short_name": edit_component_short_name,
                 "edit_component_subtype": edit_component_subtype,
                 "edit_component_focus": edit_component_focus,
+                "edit_component_parent_id": edit_component_parent_id,
             },
             status_code=status_code,
         )
@@ -157,6 +159,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         edit_component_short_name: str = "",
         edit_component_subtype: str = "software",
         edit_component_focus: str = "requirements",
+        edit_component_parent_id: str = "",
         requirement_details_error: str | None = None,
         open_edit_requirement_dialog: bool = False,
         edit_requirement_url: str = "",
@@ -178,11 +181,17 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             ) from exc
         requirements_by_function: dict[str | None, list[tuple[Item, str]]] = {}
         subcomponents: list[Item] = []
+        components: list[Item] = []
         if item.kind == "component":
-            subcomponents = [
+            components = [
                 child
                 for child in store.list_items(product_id=product.id)
-                if child.kind == "component" and child.parent_id == item.id
+                if child.kind == "component"
+            ]
+            subcomponents = [
+                child
+                for child in components
+                if child.parent_id == item.id
             ]
             for requirement in store.list_component_requirements(item.id):
                 if requirement.requirement_identifier is None:
@@ -203,6 +212,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 "error": error,
                 "requirements_by_function": requirements_by_function,
                 "subcomponents": subcomponents,
+                "components": components,
                 "open_create_requirement_dialog": open_create_requirement_dialog,
                 "create_child_kind": create_child_kind,
                 "create_child_title": create_child_title,
@@ -220,6 +230,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 "edit_component_short_name": edit_component_short_name,
                 "edit_component_subtype": edit_component_subtype,
                 "edit_component_focus": edit_component_focus,
+                "edit_component_parent_id": edit_component_parent_id,
                 "requirement_details_error": requirement_details_error,
                 "open_edit_requirement_dialog": open_edit_requirement_dialog,
                 "edit_requirement_url": edit_requirement_url,
@@ -430,13 +441,15 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         short_name = str(form.get("short_name", "")).strip()
         subtype = str(form.get("subtype", "")).strip() or item.subtype or "software"
         focus = str(form.get("focus", "")).strip() or item.focus or "requirements"
+        parent_id = str(form.get("parent_id", item.parent_id or "")).strip() or None
         try:
-            store.update_component_details(
+            updated_item = store.update_component_details(
                 item_id=item_id,
                 short_name=short_name or None,
                 subtype=subtype,
                 focus=focus,
                 title=title,
+                parent_id=parent_id,
             )
         except ValueError as exc:
             if item.parent_id is not None:
@@ -456,6 +469,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                     edit_component_short_name=short_name,
                     edit_component_subtype=subtype,
                     edit_component_focus=focus,
+                    edit_component_parent_id=parent_id or "",
                 )
             product = store.get_product(item.product_id or "")
             if product is None:
@@ -473,10 +487,15 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 edit_component_short_name=short_name,
                 edit_component_subtype=subtype,
                 edit_component_focus=focus,
+                edit_component_parent_id=parent_id or "",
             )
-        if item.parent_id is not None:
-            return RedirectResponse(url=f"/items/{item.parent_id}", status_code=303)
-        return RedirectResponse(url=f"/products/{item.product_id}", status_code=303)
+        if updated_item.parent_id is not None:
+            return RedirectResponse(
+                url=f"/items/{updated_item.parent_id}", status_code=303
+            )
+        return RedirectResponse(
+            url=f"/products/{updated_item.product_id}", status_code=303
+        )
 
     @app.post("/items/{item_id}/requirement-details", response_class=HTMLResponse)
     async def update_requirement_details(request: Request, item_id: str) -> Response:

@@ -747,6 +747,7 @@ class CatalogStore:
         subtype: str,
         focus: str,
         title: str | None = None,
+        parent_id: str | None = None,
     ) -> Item:
         item = self.get_item(item_id)
         if item is None:
@@ -767,10 +768,39 @@ class CatalogStore:
             )
         self._validate_component_details(subtype, focus)
         with self._connection() as connection:
+            if parent_id is not None:
+                parent = connection.execute(
+                    "SELECT kind, product_id FROM items WHERE id = ?",
+                    (parent_id,),
+                ).fetchone()
+                if parent is None or parent["kind"] != "component":
+                    raise ValueError("Choose an existing component as the parent.")
+                if parent["product_id"] != item.product_id:
+                    raise ValueError("The parent must belong to the same product.")
+                if parent_id == item_id:
+                    raise ValueError("A component cannot be its own parent.")
+                is_descendant = connection.execute(
+                    """
+                    WITH RECURSIVE descendants(id) AS (
+                        SELECT id FROM items WHERE parent_id = ?
+                        UNION
+                        SELECT items.id
+                        FROM items
+                        JOIN descendants ON items.parent_id = descendants.id
+                    )
+                    SELECT 1 FROM descendants WHERE id = ?
+                    """,
+                    (item_id, parent_id),
+                ).fetchone()
+                if is_descendant is not None:
+                    raise ValueError(
+                        "A component cannot be placed under one of its descendants."
+                    )
             connection.execute(
-                "UPDATE items SET title = ?, short_name = ?, subtype = ?, focus = ? "
+                "UPDATE items SET title = ?, short_name = ?, subtype = ?, focus = ?, "
+                "parent_id = ? "
                 "WHERE id = ?",
-                (title, short_name, subtype, focus, item_id),
+                (title, short_name, subtype, focus, parent_id, item_id),
             )
         updated = self.get_item(item_id)
         if updated is None:
