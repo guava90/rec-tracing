@@ -5,18 +5,27 @@ tree, with Markdown documentation attached to each item.
 
 ## Run locally
 
-Requires Python 3.10 or newer.
+Requires Python 3.10 or newer and Firefox.
 
 ```sh
-python -m venv .venv
-. .venv/bin/activate
-python -m pip install -e ".[test]"
-uvicorn rec_tracing.main:app --host 127.0.0.1 --port 8000
+./launch.sh
 ```
 
-Open <http://127.0.0.1:8000> in Firefox. The server binds to the local machine
-only, accepts local hostnames, and rejects cross-origin form submissions.
-Press Ctrl+C in the terminal to stop it.
+The launcher creates or updates the local `.venv`, starts the app on
+<http://127.0.0.1:8000>, and opens Firefox with a dedicated profile, separate
+from your regular Firefox profile. The profile persists between launches and
+does not inherit your regular profile's extensions or their tabs. Close the
+app's Firefox instance to stop the server; the profile and its settings are
+kept. Firefox system-level extensions may still be present. The server binds
+to the local machine only, accepts local hostnames, and rejects cross-origin
+form submissions.
+
+Set `REC_TRACING_PORT` to choose another port, or set `REC_TRACING_HEADLESS=1`
+to launch Firefox without a window. The `PYTHON` and `FIREFOX_BIN`
+environment variables can select alternate executable commands. By default,
+the Firefox profile is stored at
+`${XDG_CONFIG_HOME:-~/.config}/rec-tracing/firefox-profile`; set
+`REC_TRACING_FIREFOX_PROFILE_DIR` to use a different profile directory.
 
 ## Data
 
