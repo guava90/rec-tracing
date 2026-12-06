@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -17,6 +18,13 @@ from rec_tracing.store import CatalogStore, Item, Product
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=str(PACKAGE_DIR / "templates"))
+STATIC_ASSET_VERSION = hashlib.sha256(
+    b"".join(
+        (PACKAGE_DIR / "static" / asset_name).read_bytes()
+        for asset_name in ("styles.css", "products.js")
+    )
+).hexdigest()[:12]
+templates.env.globals["asset_version"] = STATIC_ASSET_VERSION
 markdown = MarkdownIt("commonmark", {"html": False, "linkify": False})
 
 
@@ -47,7 +55,10 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     )
 
     def render_index(
-        request: Request, error: str | None = None, status_code: int = 200
+        request: Request,
+        error: str | None = None,
+        status_code: int = 200,
+        open_create_dialog: bool = False,
     ) -> HTMLResponse:
         return templates.TemplateResponse(
             request=request,
@@ -55,6 +66,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             context={
                 "products": store.list_products(),
                 "error": error,
+                "open_create_dialog": open_create_dialog,
             },
             status_code=status_code,
         )
@@ -131,7 +143,12 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         try:
             product = store.create_product(str(form.get("name", "")))
         except ValueError as exc:
-            return render_index(request, error=str(exc), status_code=400)
+            return render_index(
+                request,
+                error=str(exc),
+                status_code=400,
+                open_create_dialog=True,
+            )
         return RedirectResponse(url=f"/products/{product.id}", status_code=303)
 
     @app.get("/products/{product_id}", response_class=HTMLResponse)

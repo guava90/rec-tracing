@@ -26,7 +26,7 @@ test = [
 include = ["rec_tracing*"]
 
 [tool.setuptools.package-data]
-rec_tracing = ["templates/*.html", "static/*.css"]
+rec_tracing = ["templates/*.html", "static/*.css", "static/*.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

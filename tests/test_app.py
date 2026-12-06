@@ -129,6 +129,39 @@ def test_cross_origin_form_submission_is_rejected(tmp_path):
     assert response.status_code == 403
 
 
+def test_product_creation_dialog_is_in_the_page_banner(tmp_path):
+    with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
+        page = client.get("/")
+        script = client.get("/static/products.js")
+        styles = client.get("/static/styles.css")
+
+    assert page.status_code == 200
+    assert "/static/styles.css?v=" in page.text
+    assert "/static/products.js?v=" in page.text
+    assert 'data-open-create-product' in page.text
+    assert 'data-create-product-dialog' in page.text
+    assert 'data-open-on-load="false"' in page.text
+    assert 'data-cancel-create-product' in page.text
+    assert script.status_code == 200
+    assert "dialog.showModal()" in script.text
+    assert "dialog.close()" in script.text
+    assert 'classList.toggle("modal-open", unavailable)' in script.text
+    assert 'dialog.addEventListener("close"' in script.text
+    assert styles.status_code == 200
+    assert "rgb(23 43 77 / 40%)" in styles.text
+    assert "body.modal-open > .page > :not(dialog)" in styles.text
+    assert "filter: blur(5px)" in styles.text
+
+
+def test_invalid_product_creation_reopens_dialog_with_error(tmp_path):
+    with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
+        response = client.post("/products", data={"name": "   "})
+
+    assert response.status_code == 400
+    assert 'data-open-on-load="true"' in response.text
+    assert "Enter a product name." in response.text
+
+
 def test_products_are_listed_before_scoped_component_trees(tmp_path):
     with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
         first_product_url = create_product(client, "First product")

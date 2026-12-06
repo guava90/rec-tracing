@@ -2,30 +2,44 @@
 
 {% block title %}Products · Requirement Tracing{% endblock %}
 
-{% block content %}
-  <h1>Products</h1>
-  <div class="layout">
-    <section class="panel" aria-labelledby="products-heading">
-      <h2 id="products-heading">Your products</h2>
-      {% if products %}
-        <ul class="tree">
-          {% for product in products %}
-            <li><a href="/products/{{ product.id }}">{{ product.name }}</a></li>
-          {% endfor %}
-        </ul>
-      {% else %}
-        <p class="muted">No products yet. Create a product to start organizing components.</p>
-      {% endif %}
-    </section>
+{% block header_actions %}
+  <button class="header-action" type="button" data-open-create-product>
+    Create product
+  </button>
+{% endblock %}
 
-    <section class="panel" aria-labelledby="create-heading">
-      <h2 id="create-heading">Add a product</h2>
-      {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-      <form method="post" action="/products">
-        <label for="name">Product name</label>
-        <input id="name" name="name" maxlength="200" required>
+{% block content %}
+  <section class="panel" aria-labelledby="products-list-heading">
+    <h2 id="products-list-heading">Your products</h2>
+    {% if products %}
+      <ul class="tree">
+        {% for product in products %}
+          <li><a href="/products/{{ product.id }}">{{ product.name }}</a></li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted">No products yet. Create a product to start organizing components.</p>
+    {% endif %}
+  </section>
+
+  <dialog class="product-dialog" aria-labelledby="create-heading"
+          data-create-product-dialog
+          data-open-on-load="{{ 'true' if open_create_dialog else 'false' }}">
+    <h2 id="create-heading">Add a product</h2>
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    <form method="post" action="/products">
+      <label for="name">Product name</label>
+      <input id="name" name="name" maxlength="200" required autofocus>
+      <div class="dialog-actions">
+        <button class="button-secondary" type="button" data-cancel-create-product>
+          Cancel
+        </button>
         <button type="submit">Create product</button>
-      </form>
-    </section>
-  </div>
+      </div>
+    </form>
+  </dialog>
+{% endblock %}
+
+{% block scripts %}
+  <script src="{{ url_for('static', path='/products.js') }}?v={{ asset_version }}" defer></script>
 {% endblock %}

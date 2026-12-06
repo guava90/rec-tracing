@@ -18,6 +18,9 @@ a {
 }
 
 .site-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   padding: 1rem max(1.25rem, calc((100% - 72rem) / 2));
   background: #172b4d;
 }
@@ -28,10 +31,24 @@ a {
   text-decoration: none;
 }
 
+.header-action {
+  color: #172b4d;
+  background: #fff;
+}
+
+.header-action:hover {
+  background: #e8eef6;
+}
+
 .page {
   max-width: 72rem;
   margin: 2rem auto;
   padding: 0 1.25rem;
+}
+
+body.modal-open > .site-header,
+body.modal-open > .page > :not(dialog) {
+  filter: blur(5px);
 }
 
 .layout {
@@ -117,6 +134,41 @@ button {
 
 button:hover {
   background: #06477f;
+}
+
+.button-secondary {
+  border: 1px solid #aeb8c5;
+  color: #20252b;
+  background: #fff;
+}
+
+.button-secondary:hover {
+  background: #f0f2f5;
+}
+
+.product-dialog {
+  width: min(30rem, calc(100vw - 2rem));
+  max-width: none;
+  padding: 1.5rem;
+  border: 1px solid #d5dce5;
+  border-radius: 0.5rem;
+  color: #20252b;
+  box-shadow: 0 1rem 3rem rgb(0 0 0 / 20%);
+}
+
+.product-dialog::backdrop {
+  background: rgb(23 43 77 / 40%);
+}
+
+.product-dialog h2 {
+  margin-top: 0;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
 }
 
 .error {
