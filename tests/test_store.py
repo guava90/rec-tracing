@@ -220,11 +220,12 @@ def test_requirement_identifier_uses_component_short_name_and_remains_stable(tmp
     requirement = store.create_item("Request routing", "requirement", component.id)
 
     updated_component = store.update_component_details(
-        component.id, "SERVICE", "software", "code"
+        component.id, "SERVICE", "software", "code", title="Service API"
     )
     saved_requirement = store.get_item(requirement.id)
 
     assert updated_component.short_name == "SERVICE"
+    assert updated_component.title == "Service API"
     assert saved_requirement is not None
     assert saved_requirement.requirement_serial == 1
     assert saved_requirement.requirement_identifier == "R-API-001"

@@ -28,30 +28,6 @@
   {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 
   {% if item.kind == "component" %}
-    <section class="panel" aria-labelledby="details-heading">
-      <h2 id="details-heading">Component details</h2>
-      <form method="post" action="/items/{{ item.id }}/details">
-        <label for="short_name">Short name</label>
-        <input id="short_name" name="short_name" maxlength="32"
-               value="{{ item.short_name or '' }}" placeholder="e.g. API" required>
-
-        <label for="subtype">Component subtype</label>
-        <select id="subtype" name="subtype">
-          <option value="software" {% if item.subtype == "software" %}selected{% endif %}>Software</option>
-          <option value="documentation" {% if item.subtype == "documentation" %}selected{% endif %}>Documentation</option>
-        </select>
-
-        <label for="focus">Primary focus</label>
-        <select id="focus" name="focus">
-          <option value="requirements" {% if item.focus == "requirements" %}selected{% endif %}>Requirements</option>
-          <option value="design" {% if item.focus == "design" %}selected{% endif %}>Design</option>
-          <option value="code" {% if item.focus == "code" %}selected{% endif %}>Code</option>
-        </select>
-
-        <button type="submit">Save component details</button>
-      </form>
-    </section>
-
     <section class="panel" aria-labelledby="requirements-heading">
       <h2 id="requirements-heading">Requirements under this component</h2>
       {% if requirements_by_function %}

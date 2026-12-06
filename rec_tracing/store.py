@@ -622,12 +622,18 @@ class CatalogStore:
         short_name: str | None,
         subtype: str,
         focus: str,
+        title: str | None = None,
     ) -> Item:
         item = self.get_item(item_id)
         if item is None:
             raise KeyError(item_id)
         if item.kind != "component":
             raise ValueError("Only components have component details.")
+        title = item.title if title is None else title.strip()
+        if not title:
+            raise ValueError("Enter a title.")
+        if len(title) > MAX_TITLE_LENGTH:
+            raise ValueError(f"Titles must be {MAX_TITLE_LENGTH} characters or fewer.")
         short_name = short_name.strip() if short_name is not None else ""
         if not short_name:
             raise ValueError("Enter a short name for the component.")
@@ -638,8 +644,9 @@ class CatalogStore:
         self._validate_component_details(subtype, focus)
         with self._connection() as connection:
             connection.execute(
-                "UPDATE items SET short_name = ?, subtype = ?, focus = ? WHERE id = ?",
-                (short_name, subtype, focus, item_id),
+                "UPDATE items SET title = ?, short_name = ?, subtype = ?, focus = ? "
+                "WHERE id = ?",
+                (title, short_name, subtype, focus, item_id),
             )
         updated = self.get_item(item_id)
         if updated is None:

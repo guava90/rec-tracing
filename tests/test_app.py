@@ -226,6 +226,9 @@ def test_product_page_lists_only_top_level_components_and_documents(tmp_path):
     assert "Nested requirement" not in page.text
     assert f'data-delete-url="/components/{component_id}/delete"' in page.text
     assert f'data-delete-url="/components/{document_id}/delete"' in page.text
+    assert page.text.index("data-open-edit-component") < page.text.index(
+        "data-open-delete-component"
+    )
     assert "data-delete-component-dialog" in page.text
     assert "data-cancel-delete-component" in page.text
     assert "all nested" in page.text
@@ -296,6 +299,7 @@ def test_deleting_top_level_component_removes_nested_items_and_documents(tmp_pat
 def test_component_metadata_can_be_created_and_updated(tmp_path):
     with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
         product_url = create_product(client)
+        product_id = product_url.rsplit("/", 1)[-1]
         response = client.post(
             "/items",
             data={
@@ -305,7 +309,7 @@ def test_component_metadata_can_be_created_and_updated(tmp_path):
                 "subtype": "documentation",
                 "focus": "design",
                 "parent_id": "",
-                "product_id": product_url.rsplit("/", 1)[-1],
+                "product_id": product_id,
             },
             follow_redirects=False,
         )
@@ -313,12 +317,35 @@ def test_component_metadata_can_be_created_and_updated(tmp_path):
         component_url = response.headers["location"]
 
         page = client.get(component_url)
+        product_page = client.get(product_url)
+        script = client.get("/static/products.js")
         assert "GUIDE" in page.text
         assert "documentation component · focus: design" in page.text
+        assert "details-heading" not in page.text
+        assert f'data-edit-url="{component_url}/details"' in product_page.text
+        assert "data-edit-component-dialog" in product_page.text
+        assert "[data-edit-component-dialog]" in script.text
+        assert '<label for="edit-title">Short text</label>' in product_page.text
+
+        invalid_response = client.post(
+            f"{component_url}/details",
+            data={
+                "title": "",
+                "short_name": "",
+                "subtype": "software",
+                "focus": "code",
+            },
+        )
+        assert invalid_response.status_code == 400
+        assert 'data-open-on-load="true"' in invalid_response.text
+        assert "Enter a title." in invalid_response.text
+        assert 'data-title=""' in invalid_response.text
+        assert 'data-short-name=""' in invalid_response.text
 
         response = client.post(
             f"{component_url}/details",
             data={
+                "title": "Software architecture",
                 "short_name": "ARCH",
                 "subtype": "software",
                 "focus": "code",
@@ -326,10 +353,16 @@ def test_component_metadata_can_be_created_and_updated(tmp_path):
             follow_redirects=False,
         )
         assert response.status_code == 303
+        assert response.headers["location"] == product_url
 
         page = client.get(component_url)
+        product_page = client.get(product_url)
+        assert "Software architecture" in page.text
         assert "ARCH" in page.text
         assert "software component · focus: code" in page.text
+        assert "ARCH" in product_page.text
+        assert "Software architecture" in product_page.text
+        assert "Code" in product_page.text
 
 
 def test_component_page_groups_only_direct_requirements_by_function(tmp_path):

@@ -11,31 +11,44 @@
 {% block content %}
   <p><a href="/">← Products</a></p>
   <h1>{{ product.name }}</h1>
-  <div class="layout">
-    <section class="panel" aria-labelledby="components-heading">
-      <h2 id="components-heading">Components and documents</h2>
-      {% if top_level_components %}
-        <div class="table-scroll">
-          <table class="components-table">
-            <thead>
+  <section class="panel" aria-labelledby="components-heading">
+    <h2 id="components-heading">Components and documents</h2>
+    {% if top_level_components %}
+      <div class="table-scroll">
+        <table class="components-table">
+          <thead>
+            <tr>
+              <th scope="col">Short name</th>
+              <th scope="col">Short text</th>
+              <th scope="col">Type</th>
+              <th scope="col"><span class="visually-hidden">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in top_level_components %}
               <tr>
-                <th scope="col">Short name</th>
-                <th scope="col">Short text</th>
-                <th scope="col">Type</th>
-                <th scope="col"><span class="visually-hidden">Actions</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for item in top_level_components %}
-                <tr>
-                  <td>
-                    <a href="/items/{{ item.id }}">
-                      {{ item.short_name or "—" }}
-                    </a>
-                  </td>
-                  <td>{{ item.title }}</td>
-                  <td>{{ item.focus|title if item.focus else "—" }}</td>
-                  <td class="component-actions">
+                <td>
+                  <a href="/items/{{ item.id }}">
+                    {{ item.short_name or "—" }}
+                  </a>
+                </td>
+                <td>{{ item.title }}</td>
+                <td>{{ item.focus|title if item.focus else "—" }}</td>
+                <td class="component-actions">
+                  <div class="component-row-actions">
+                    <button class="icon-button" type="button"
+                            aria-label="Edit {{ item.title }}"
+                            title="Edit component details"
+                            data-open-edit-component
+                            data-edit-url="/items/{{ item.id }}/details"
+                            data-title="{{ item.title }}"
+                            data-short-name="{{ item.short_name or '' }}"
+                            data-subtype="{{ item.subtype or 'software' }}"
+                            data-focus="{{ item.focus or 'requirements' }}">
+                      <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false">
+                        <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"></path>
+                      </svg>
+                    </button>
                     <button class="icon-button button-danger" type="button"
                             aria-label="Delete {{ item.title }}"
                             title="Delete component or document"
@@ -46,17 +59,17 @@
                         <path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"></path>
                       </svg>
                     </button>
-                  </td>
-                </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-      {% else %}
-        <p class="muted">No top-level components or documents yet.</p>
-      {% endif %}
-    </section>
-  </div>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="muted">No top-level components or documents yet.</p>
+    {% endif %}
+  </section>
 
   <dialog class="create-dialog" aria-labelledby="delete-component-heading"
           data-delete-component-dialog
@@ -72,6 +85,47 @@
           Cancel
         </button>
         <button class="button-danger" type="submit">Delete</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="create-dialog" aria-labelledby="edit-component-heading"
+          data-edit-component-dialog
+          data-open-on-load="{{ 'true' if open_edit_component_dialog else 'false' }}"
+          data-edit-url="{{ edit_component_url }}"
+          data-title="{{ edit_component_title }}"
+          data-short-name="{{ edit_component_short_name }}"
+          data-subtype="{{ edit_component_subtype }}"
+          data-focus="{{ edit_component_focus }}">
+    <h2 id="edit-component-heading">Edit component details</h2>
+    {% if details_error %}<p class="error" role="alert">{{ details_error }}</p>{% endif %}
+    <form method="post" action="{{ edit_component_url }}">
+      <label for="edit-title">Short text</label>
+      <input id="edit-title" name="title" maxlength="200"
+             value="{{ edit_component_title }}" required>
+
+      <label for="edit-short-name">Short name</label>
+      <input id="edit-short-name" name="short_name" maxlength="32"
+             value="{{ edit_component_short_name }}" placeholder="e.g. API" required>
+
+      <label for="edit-subtype">Component subtype</label>
+      <select id="edit-subtype" name="subtype">
+        <option value="software" {% if edit_component_subtype == "software" %}selected{% endif %}>Software</option>
+        <option value="documentation" {% if edit_component_subtype == "documentation" %}selected{% endif %}>Documentation</option>
+      </select>
+
+      <label for="edit-focus">Primary focus</label>
+      <select id="edit-focus" name="focus">
+        <option value="requirements" {% if edit_component_focus == "requirements" %}selected{% endif %}>Requirements</option>
+        <option value="design" {% if edit_component_focus == "design" %}selected{% endif %}>Design</option>
+        <option value="code" {% if edit_component_focus == "code" %}selected{% endif %}>Code</option>
+      </select>
+
+      <div class="dialog-actions">
+        <button class="button-secondary" type="button" data-cancel-edit-component>
+          Cancel
+        </button>
+        <button type="submit">Save component details</button>
       </div>
     </form>
   </dialog>

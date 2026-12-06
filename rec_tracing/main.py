@@ -85,6 +85,13 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         error: str | None = None,
         status_code: int = 200,
         open_create_item_dialog: bool = False,
+        details_error: str | None = None,
+        open_edit_component_dialog: bool = False,
+        edit_component_url: str = "",
+        edit_component_title: str = "",
+        edit_component_short_name: str = "",
+        edit_component_subtype: str = "software",
+        edit_component_focus: str = "requirements",
     ) -> HTMLResponse:
         items = store.list_items(product_id=product.id)
         return templates.TemplateResponse(
@@ -100,6 +107,13 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 "components": [item for item in items if item.kind == "component"],
                 "error": error,
                 "open_create_item_dialog": open_create_item_dialog,
+                "details_error": details_error,
+                "open_edit_component_dialog": open_edit_component_dialog,
+                "edit_component_url": edit_component_url,
+                "edit_component_title": edit_component_title,
+                "edit_component_short_name": edit_component_short_name,
+                "edit_component_subtype": edit_component_subtype,
+                "edit_component_focus": edit_component_focus,
             },
             status_code=status_code,
         )
@@ -314,24 +328,37 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 status_code=400, detail="Only components have component details."
             )
         form = await request.form()
+        title = str(form.get("title", "")).strip()
+        short_name = str(form.get("short_name", "")).strip()
+        subtype = str(form.get("subtype", "")).strip() or item.subtype or "software"
+        focus = str(form.get("focus", "")).strip() or item.focus or "requirements"
         try:
             store.update_component_details(
                 item_id=item_id,
-                short_name=str(form.get("short_name", "")).strip() or None,
-                subtype=(
-                    str(form.get("subtype", "")).strip()
-                    or item.subtype
-                    or "software"
-                ),
-                focus=(
-                    str(form.get("focus", "")).strip()
-                    or item.focus
-                    or "requirements"
-                ),
+                short_name=short_name or None,
+                subtype=subtype,
+                focus=focus,
+                title=title,
             )
         except ValueError as exc:
-            return render_item(request, item, error=str(exc), status_code=400)
-        return RedirectResponse(url=f"/items/{item.id}", status_code=303)
+            product = store.get_product(item.product_id or "")
+            if product is None:
+                raise HTTPException(
+                    status_code=500, detail="The component's product is missing."
+                ) from exc
+            return render_product(
+                request,
+                product,
+                details_error=str(exc),
+                status_code=400,
+                open_edit_component_dialog=True,
+                edit_component_url=f"/items/{item.id}/details",
+                edit_component_title=title,
+                edit_component_short_name=short_name,
+                edit_component_subtype=subtype,
+                edit_component_focus=focus,
+            )
+        return RedirectResponse(url=f"/products/{item.product_id}", status_code=303)
 
     @app.post("/items/{item_id}/requirement-details", response_class=HTMLResponse)
     async def update_requirement_details(request: Request, item_id: str) -> Response:

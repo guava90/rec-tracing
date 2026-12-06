@@ -98,3 +98,15 @@ setupDialog(
       source.dataset.componentTitle;
   },
 );
+setupDialog(
+  "[data-edit-component-dialog]",
+  "[data-open-edit-component]",
+  "[data-cancel-edit-component]",
+  (dialog, source) => {
+    dialog.querySelector("form").action = source.dataset.editUrl;
+    dialog.querySelector("[name='title']").value = source.dataset.title;
+    dialog.querySelector("[name='short_name']").value = source.dataset.shortName;
+    dialog.querySelector("[name='subtype']").value = source.dataset.subtype;
+    dialog.querySelector("[name='focus']").value = source.dataset.focus;
+  },
+);
