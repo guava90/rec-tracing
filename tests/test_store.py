@@ -99,6 +99,77 @@ def test_legacy_components_receive_metadata_defaults(tmp_path):
     assert store.list_products()[0].name == "Imported components"
 
 
+def test_existing_subtype_constraint_migrates_to_allow_containers(tmp_path):
+    database_path = tmp_path / "catalog.sqlite3"
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            "CREATE TABLE products (id TEXT PRIMARY KEY, name TEXT NOT NULL)"
+        )
+        connection.execute(
+            """
+            CREATE TABLE items (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 200),
+                kind TEXT NOT NULL CHECK(kind IN ('component', 'requirement')),
+                parent_id TEXT REFERENCES items(id) ON DELETE CASCADE,
+                short_name TEXT,
+                subtype TEXT CHECK(
+                    subtype IS NULL OR subtype IN ('software', 'documentation')
+                ),
+                focus TEXT CHECK(
+                    focus IS NULL OR focus IN ('requirements', 'design', 'code')
+                ),
+                CHECK(kind != 'requirement' OR parent_id IS NOT NULL)
+            )
+            """
+        )
+        connection.execute(
+            "INSERT INTO products (id, name) VALUES ('product', 'Product')"
+        )
+        connection.execute(
+            "INSERT INTO items (id, title, kind, short_name, subtype, focus) "
+            "VALUES ('root', 'Root', 'component', 'ROOT', 'software', 'requirements')"
+        )
+        connection.execute(
+            "INSERT INTO items (id, title, kind, parent_id) "
+            "VALUES ('requirement', 'Existing requirement', 'requirement', 'root')"
+        )
+
+    store = CatalogStore(tmp_path)
+    store.initialize()
+    root = store.get_item("root")
+    requirement = store.get_item("requirement")
+    assert root is not None
+    assert requirement is not None
+    container = store.create_item(
+        "Container",
+        "component",
+        parent_id="root",
+        short_name="CONTAINER",
+        subtype="container",
+        product_id=root.product_id,
+    )
+    reopened = CatalogStore(tmp_path)
+    reopened.initialize()
+    persisted_container = reopened.get_item(container.id)
+
+    with sqlite3.connect(database_path) as connection:
+        foreign_key_violations = connection.execute(
+            "PRAGMA foreign_key_check"
+        ).fetchall()
+        schema = connection.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'items'"
+        ).fetchone()[0]
+
+    assert root.subtype == "software"
+    assert requirement.requirement_identifier == "R-ROOT-001"
+    assert container.subtype == "container"
+    assert persisted_container is not None
+    assert persisted_container.subtype == "container"
+    assert "'container'" in schema
+    assert foreign_key_violations == []
+
+
 def test_component_tree_and_markdown_persist(tmp_path):
     store = CatalogStore(tmp_path)
     store.initialize()
@@ -310,7 +381,7 @@ def test_component_rejects_unknown_subtype_or_focus(tmp_path):
     store = CatalogStore(tmp_path)
     store.initialize()
 
-    with pytest.raises(ValueError, match="software or documentation"):
+    with pytest.raises(ValueError, match="software, documentation, or container"):
         store.create_item(
             "Engine",
             "component",

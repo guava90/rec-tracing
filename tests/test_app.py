@@ -100,6 +100,7 @@ def test_product_page_uses_a_create_component_dialog(tmp_path):
     assert 'name="subtype"' in page.text
     assert 'name="focus"' in page.text
     assert 'name="parent_id"' in page.text
+    assert 'option value="container">Container</option>' in page.text
     assert 'name="function_name"' not in page.text
     assert 'name="allocated_to"' not in page.text
     assert 'name="verification_method"' not in page.text
@@ -168,6 +169,7 @@ def test_component_page_has_create_requirement_dialog(tmp_path):
     assert 'name="kind" data-child-kind' in page.text
     assert 'value="requirement"' in page.text
     assert 'value="component"' in page.text
+    assert 'value="container"' in page.text
     assert 'data-child-fields="component" hidden' in page.text
     assert 'data-child-fields="requirement"' in page.text
     assert 'name="return_to_parent" value="true"' in page.text
@@ -521,6 +523,24 @@ def test_component_metadata_can_be_created_and_updated(tmp_path):
         assert "ARCH" in product_page.text
         assert "Software architecture" in product_page.text
         assert "Code" in product_page.text
+
+        response = client.post(
+            f"{component_url}/details",
+            data={
+                "title": "Container architecture",
+                "short_name": "ARCH",
+                "subtype": "container",
+                "focus": "code",
+            },
+            follow_redirects=False,
+        )
+        assert response.status_code == 303
+        assert response.headers["location"] == product_url
+
+        page = client.get(component_url)
+        product_page = client.get(product_url)
+        assert "container component · focus: code" in page.text
+        assert 'data-subtype="container"' in product_page.text
 
 
 def test_component_page_groups_only_direct_requirements_by_function(tmp_path):

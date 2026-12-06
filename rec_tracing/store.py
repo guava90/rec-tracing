@@ -16,7 +16,7 @@ MAX_PRODUCT_DESCRIPTION_LENGTH = 2_000
 MAX_SHORT_NAME_LENGTH = 32
 MAX_FUNCTION_NAME_LENGTH = 100
 MAX_REQUIREMENT_TEXT_LENGTH = 500
-COMPONENT_SUBTYPES = {"software", "documentation"}
+COMPONENT_SUBTYPES = {"software", "documentation", "container"}
 COMPONENT_FOCI = {"requirements", "design", "code"}
 
 
@@ -81,7 +81,8 @@ class CatalogStore:
                     product_id TEXT REFERENCES products(id),
                     short_name TEXT,
                     subtype TEXT CHECK(
-                        subtype IS NULL OR subtype IN ('software', 'documentation')
+                        subtype IS NULL OR
+                        subtype IN ('software', 'documentation', 'container')
                     ),
                     focus TEXT CHECK(
                         focus IS NULL OR focus IN ('requirements', 'design', 'code')
@@ -123,7 +124,8 @@ class CatalogStore:
             if "subtype" not in existing_columns:
                 connection.execute(
                     "ALTER TABLE items ADD COLUMN subtype TEXT "
-                    "CHECK(subtype IS NULL OR subtype IN ('software', 'documentation'))"
+                    "CHECK(subtype IS NULL OR "
+                    "subtype IN ('software', 'documentation', 'container'))"
                 )
                 connection.execute(
                     "UPDATE items SET subtype = 'software' WHERE kind = 'component'"
@@ -270,6 +272,99 @@ class CatalogStore:
                     next_serial = MAX(requirement_counters.next_serial, excluded.next_serial)
                 """
             )
+        self._migrate_component_subtypes()
+
+    def _migrate_component_subtypes(self) -> None:
+        connection = sqlite3.connect(self.database_path)
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys = OFF")
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            schema = connection.execute(
+                "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'items'"
+            ).fetchone()
+            if schema is None or "'container'" in (schema["sql"] or "").lower():
+                connection.commit()
+                return
+
+            connection.execute(
+                """
+                CREATE TABLE items_with_container (
+                    id TEXT PRIMARY KEY,
+                    title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 200),
+                    kind TEXT NOT NULL CHECK(kind IN ('component', 'requirement')),
+                    parent_id TEXT REFERENCES items_with_container(id) ON DELETE CASCADE,
+                    product_id TEXT REFERENCES products(id),
+                    short_name TEXT,
+                    subtype TEXT CHECK(
+                        subtype IS NULL OR
+                        subtype IN ('software', 'documentation', 'container')
+                    ),
+                    focus TEXT CHECK(
+                        focus IS NULL OR focus IN ('requirements', 'design', 'code')
+                    ),
+                    function_name TEXT CHECK(
+                        function_name IS NULL OR
+                        length(function_name) BETWEEN 1 AND 100
+                    ),
+                    allocated_to TEXT CHECK(
+                        allocated_to IS NULL OR
+                        length(allocated_to) BETWEEN 1 AND 500
+                    ),
+                    verification_method TEXT CHECK(
+                        verification_method IS NULL OR
+                        length(verification_method) BETWEEN 1 AND 500
+                    ),
+                    result TEXT CHECK(
+                        result IS NULL OR length(result) BETWEEN 1 AND 500
+                    ),
+                    requirement_serial INTEGER CHECK(
+                        requirement_serial IS NULL OR requirement_serial > 0
+                    ),
+                    requirement_identifier TEXT,
+                    CHECK(kind != 'requirement' OR parent_id IS NOT NULL)
+                )
+                """
+            )
+            connection.execute(
+                """
+                INSERT INTO items_with_container (
+                    id, title, kind, parent_id, product_id, short_name, subtype,
+                    focus, function_name, allocated_to, verification_method, result,
+                    requirement_serial, requirement_identifier
+                )
+                SELECT
+                    id, title, kind, parent_id, product_id, short_name, subtype,
+                    focus, function_name, allocated_to, verification_method, result,
+                    requirement_serial, requirement_identifier
+                FROM items
+                """
+            )
+            connection.execute("DROP TABLE items")
+            connection.execute(
+                "ALTER TABLE items_with_container RENAME TO items"
+            )
+            connection.execute("CREATE INDEX items_parent_id_idx ON items(parent_id)")
+            connection.execute("CREATE INDEX items_product_id_idx ON items(product_id)")
+            connection.execute(
+                "CREATE UNIQUE INDEX items_requirement_serial_idx "
+                "ON items(parent_id, requirement_serial) "
+                "WHERE kind = 'requirement'"
+            )
+            connection.execute(
+                "CREATE UNIQUE INDEX items_requirement_identifier_idx "
+                "ON items(parent_id, requirement_identifier) "
+                "WHERE kind = 'requirement'"
+            )
+            if connection.execute("PRAGMA foreign_key_check").fetchone() is not None:
+                raise RuntimeError("The subtype migration found invalid references.")
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.execute("PRAGMA foreign_keys = ON")
+            connection.close()
 
     def create_product(self, name: str, description: str = "") -> Product:
         name = self._validate_product_name(name)
@@ -798,7 +893,7 @@ class CatalogStore:
     @staticmethod
     def _validate_component_details(subtype: str, focus: str) -> None:
         if subtype not in COMPONENT_SUBTYPES:
-            raise ValueError("Choose a software or documentation component.")
+            raise ValueError("Choose a software, documentation, or container component.")
         if focus not in COMPONENT_FOCI:
             raise ValueError(
                 "Choose requirements, design, or code as the component focus."

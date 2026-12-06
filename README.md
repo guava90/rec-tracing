@@ -44,8 +44,8 @@ its nested components, requirements, and Markdown documents after confirmation.
 Requirements are shown in tables on their parent component pages. Components
 and requirements are kept within that product. Requirements must be children of components, and
 components can be nested beneath other components. Components require a short
-name and have a subtype (software or documentation) and a primary focus
-(requirements, design, or code). The short text, short name, subtype, and focus
+name and have a subtype (software, documentation, or container) and a primary
+focus (requirements, design, or code). The short text, short name, subtype, and focus
 can be changed from the component row's edit dialog on the product page.
 Existing imported components without a short name can be assigned one there.
 Each item has a Markdown document that can be edited in the browser.

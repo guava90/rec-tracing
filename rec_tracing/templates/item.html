@@ -201,6 +201,7 @@
         <select id="edit-subtype" name="subtype">
           <option value="software" {% if edit_component_subtype == "software" %}selected{% endif %}>Software</option>
           <option value="documentation" {% if edit_component_subtype == "documentation" %}selected{% endif %}>Documentation</option>
+          <option value="container" {% if edit_component_subtype == "container" %}selected{% endif %}>Container</option>
         </select>
 
         <label for="edit-focus">Primary focus</label>
@@ -248,6 +249,7 @@
           <select id="child-subtype" name="subtype">
             <option value="software" {% if create_child_subtype == "software" %}selected{% endif %}>Software</option>
             <option value="documentation" {% if create_child_subtype == "documentation" %}selected{% endif %}>Documentation</option>
+            <option value="container" {% if create_child_subtype == "container" %}selected{% endif %}>Container</option>
           </select>
 
           <label for="child-focus">Primary focus</label>
