@@ -42,10 +42,29 @@ setupDialog(
   "[data-cancel-create-item]",
 );
 setupDialog(
-  "[data-create-requirement-dialog]",
+  "[data-create-child-dialog]",
   "[data-open-create-requirement]",
   "[data-cancel-create-requirement]",
 );
+const childKind = document.querySelector("[data-child-kind]");
+const childComponentFields = document.querySelector('[data-child-fields="component"]');
+const childShortName = document.querySelector("#child-short-name");
+const childRequirementFields = document.querySelector('[data-child-fields="requirement"]');
+if (
+  childKind instanceof HTMLSelectElement &&
+  childComponentFields instanceof HTMLElement &&
+  childShortName instanceof HTMLInputElement &&
+  childRequirementFields instanceof HTMLElement
+) {
+  const updateChildFields = () => {
+    const isComponent = childKind.value === "component";
+    childComponentFields.hidden = !isComponent;
+    childRequirementFields.hidden = isComponent;
+    childShortName.required = isComponent;
+  };
+  childKind.addEventListener("change", updateChildFields);
+  updateChildFields();
+}
 setupDialog(
   "[data-edit-product-dialog]",
   "[data-open-edit-product]",

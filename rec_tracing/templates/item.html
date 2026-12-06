@@ -5,7 +5,7 @@
 {% block header_actions %}
   {% if item.kind == "component" %}
     <button class="header-action" type="button" data-open-create-requirement>
-      Create req
+      Create item
     </button>
   {% endif %}
 {% endblock %}
@@ -25,9 +25,67 @@
     </div>
   </div>
 
-  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% if error and item.kind != "component" %}
+    <p class="error" role="alert">{{ error }}</p>
+  {% endif %}
 
   {% if item.kind == "component" %}
+    <section class="panel" aria-labelledby="subcomponents-heading">
+      <h2 id="subcomponents-heading">Subcomponents</h2>
+      {% if subcomponents %}
+        <div class="table-scroll">
+          <table class="components-table">
+            <thead>
+              <tr>
+                <th scope="col">Short name</th>
+                <th scope="col">Short text</th>
+                <th scope="col">Type</th>
+                <th scope="col"><span class="visually-hidden">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for subcomponent in subcomponents %}
+                <tr>
+                  <td><a href="/items/{{ subcomponent.id }}">{{ subcomponent.short_name or "—" }}</a></td>
+                  <td>{{ subcomponent.title }}</td>
+                  <td>{{ subcomponent.focus|title if subcomponent.focus else "—" }}</td>
+                  <td class="component-actions">
+                    <div class="component-row-actions">
+                      <button class="icon-button" type="button"
+                              aria-label="Edit {{ subcomponent.title }}"
+                              title="Edit component details"
+                              data-open-edit-component
+                              data-edit-url="/items/{{ subcomponent.id }}/details"
+                              data-title="{{ subcomponent.title }}"
+                              data-short-name="{{ subcomponent.short_name or '' }}"
+                              data-subtype="{{ subcomponent.subtype or 'software' }}"
+                              data-focus="{{ subcomponent.focus or 'requirements' }}">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false">
+                          <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"></path>
+                        </svg>
+                      </button>
+                      <button class="icon-button button-danger" type="button"
+                              aria-label="Delete {{ subcomponent.title }}"
+                              title="Delete component or document"
+                              data-open-delete-component
+                              data-delete-url="/components/{{ subcomponent.id }}/delete"
+                              data-component-title="{{ subcomponent.title }}">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false">
+                          <path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"></path>
+                        </svg>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="muted">No subcomponents yet.</p>
+      {% endif %}
+    </section>
+
     <section class="panel" aria-labelledby="requirements-heading">
       <h2 id="requirements-heading">Requirements under this component</h2>
       {% if requirements_by_function %}
@@ -102,37 +160,127 @@
       </form>
     </dialog>
 
-    <dialog class="create-dialog" aria-labelledby="create-requirement-heading"
-            data-create-requirement-dialog
+    <dialog class="create-dialog" aria-labelledby="delete-component-heading"
+            data-delete-component-dialog
+            data-open-on-load="false">
+      <h2 id="delete-component-heading">Delete component or document?</h2>
+      <p>
+        Delete <strong data-delete-component-title></strong> and all nested
+        components, requirements, and documents? This cannot be undone.
+      </p>
+      <form method="post" action="">
+        <div class="dialog-actions">
+          <button class="button-secondary" type="button" data-cancel-delete-component>
+            Cancel
+          </button>
+          <button class="button-danger" type="submit">Delete</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="create-dialog" aria-labelledby="edit-component-heading"
+            data-edit-component-dialog
+            data-open-on-load="{{ 'true' if open_edit_component_dialog else 'false' }}"
+            data-edit-url="{{ edit_component_url }}"
+            data-title="{{ edit_component_title }}"
+            data-short-name="{{ edit_component_short_name }}"
+            data-subtype="{{ edit_component_subtype }}"
+            data-focus="{{ edit_component_focus }}">
+      <h2 id="edit-component-heading">Edit component details</h2>
+      {% if details_error %}<p class="error" role="alert">{{ details_error }}</p>{% endif %}
+      <form method="post" action="{{ edit_component_url }}">
+        <label for="edit-title">Short text</label>
+        <input id="edit-title" name="title" maxlength="200"
+               value="{{ edit_component_title }}" required>
+
+        <label for="edit-short-name">Short name</label>
+        <input id="edit-short-name" name="short_name" maxlength="32"
+               value="{{ edit_component_short_name }}" placeholder="e.g. API" required>
+
+        <label for="edit-subtype">Component subtype</label>
+        <select id="edit-subtype" name="subtype">
+          <option value="software" {% if edit_component_subtype == "software" %}selected{% endif %}>Software</option>
+          <option value="documentation" {% if edit_component_subtype == "documentation" %}selected{% endif %}>Documentation</option>
+        </select>
+
+        <label for="edit-focus">Primary focus</label>
+        <select id="edit-focus" name="focus">
+          <option value="requirements" {% if edit_component_focus == "requirements" %}selected{% endif %}>Requirements</option>
+          <option value="design" {% if edit_component_focus == "design" %}selected{% endif %}>Design</option>
+          <option value="code" {% if edit_component_focus == "code" %}selected{% endif %}>Code</option>
+        </select>
+
+        <div class="dialog-actions">
+          <button class="button-secondary" type="button" data-cancel-edit-component>
+            Cancel
+          </button>
+          <button type="submit">Save component details</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="create-dialog" aria-labelledby="create-child-heading"
+            data-create-child-dialog
             data-open-on-load="{{ 'true' if open_create_requirement_dialog else 'false' }}">
-      <h2 id="create-requirement-heading">Create requirement</h2>
+      <h2 id="create-child-heading">Create requirement or subcomponent</h2>
+      {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
       <form method="post" action="/items">
         <input type="hidden" name="product_id" value="{{ product.id }}">
         <input type="hidden" name="parent_id" value="{{ item.id }}">
-        <input type="hidden" name="kind" value="requirement">
+        <input type="hidden" name="return_to_parent" value="true">
 
-        <label for="requirement-title">Short text</label>
-        <input id="requirement-title" name="title" maxlength="200" required autofocus>
+        <label for="child-kind">Create</label>
+        <select id="child-kind" name="kind" data-child-kind>
+          <option value="requirement" {% if create_child_kind == "requirement" %}selected{% endif %}>Requirement</option>
+          <option value="component" {% if create_child_kind == "component" %}selected{% endif %}>Subcomponent</option>
+        </select>
 
-        <label for="requirement-function">Function</label>
-        <input id="requirement-function" name="function_name" maxlength="100"
-               placeholder="e.g. Authentication">
+        <label for="child-title">Short text</label>
+        <input id="child-title" name="title" maxlength="200"
+               value="{{ create_child_title }}" required autofocus>
 
-        <label for="requirement-allocated-to">Allocated to</label>
-        <input id="requirement-allocated-to" name="allocated_to" maxlength="500">
+        <div data-child-fields="component" {% if create_child_kind != "component" %}hidden{% endif %}>
+          <label for="child-short-name">Short name</label>
+          <input id="child-short-name" name="short_name" maxlength="32"
+                 value="{{ create_child_short_name }}" placeholder="e.g. API">
 
-        <label for="requirement-verification-method">Verification method</label>
-        <input id="requirement-verification-method" name="verification_method"
-               maxlength="500">
+          <label for="child-subtype">Component subtype</label>
+          <select id="child-subtype" name="subtype">
+            <option value="software" {% if create_child_subtype == "software" %}selected{% endif %}>Software</option>
+            <option value="documentation" {% if create_child_subtype == "documentation" %}selected{% endif %}>Documentation</option>
+          </select>
 
-        <label for="requirement-result">Result</label>
-        <input id="requirement-result" name="result" maxlength="500">
+          <label for="child-focus">Primary focus</label>
+          <select id="child-focus" name="focus">
+            <option value="requirements" {% if create_child_focus == "requirements" %}selected{% endif %}>Requirements</option>
+            <option value="design" {% if create_child_focus == "design" %}selected{% endif %}>Design</option>
+            <option value="code" {% if create_child_focus == "code" %}selected{% endif %}>Code</option>
+          </select>
+        </div>
+
+        <div data-child-fields="requirement" {% if create_child_kind == "component" %}hidden{% endif %}>
+          <label for="requirement-function">Function</label>
+          <input id="requirement-function" name="function_name" maxlength="100"
+                 value="{{ create_child_function_name }}" placeholder="e.g. Authentication">
+
+          <label for="requirement-allocated-to">Allocated to</label>
+          <input id="requirement-allocated-to" name="allocated_to" maxlength="500"
+                 value="{{ create_child_allocated_to }}">
+
+          <label for="requirement-verification-method">Verification method</label>
+          <input id="requirement-verification-method" name="verification_method"
+                 maxlength="500" value="{{ create_child_verification_method }}">
+
+          <label for="requirement-result">Result</label>
+          <input id="requirement-result" name="result" maxlength="500"
+                 value="{{ create_child_result }}">
+        </div>
 
         <div class="dialog-actions">
           <button class="button-secondary" type="button" data-cancel-create-requirement>
             Cancel
           </button>
-          <button type="submit">Create requirement</button>
+          <button type="submit">Create</button>
         </div>
       </form>
     </dialog>

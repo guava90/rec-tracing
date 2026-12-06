@@ -51,8 +51,10 @@ Each item has a Markdown document that can be edited in the browser.
 Existing components from earlier versions are grouped under an "Imported
 components" product.
 Component pages list requirements assigned directly to that component in tables
-grouped by their optional function name. Requirements under nested components
-are shown on those components' pages. Requirement rows include an ID and short
+grouped by their optional function name, and show direct subcomponents in a
+separate table. Use Create item to add either a requirement or a subcomponent.
+Requirements under nested components are shown on those components' pages.
+Requirement rows include an ID and short
 text, allocation, verification method, and result. These fields can be set when
 creating a requirement or updated from its requirement page. Requirement IDs
 use `R-<component short name>-<serial>` (for example `R-API-001`), with the

@@ -140,6 +140,22 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         error: str | None = None,
         status_code: int = 200,
         open_create_requirement_dialog: bool = False,
+        create_child_kind: str = "requirement",
+        create_child_title: str = "",
+        create_child_short_name: str = "",
+        create_child_subtype: str = "software",
+        create_child_focus: str = "requirements",
+        create_child_function_name: str = "",
+        create_child_allocated_to: str = "",
+        create_child_verification_method: str = "",
+        create_child_result: str = "",
+        details_error: str | None = None,
+        open_edit_component_dialog: bool = False,
+        edit_component_url: str = "",
+        edit_component_title: str = "",
+        edit_component_short_name: str = "",
+        edit_component_subtype: str = "software",
+        edit_component_focus: str = "requirements",
     ) -> HTMLResponse:
         product = store.get_product(item.product_id or "")
         if product is None:
@@ -153,7 +169,13 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 status_code=500, detail="The Markdown document is missing."
             ) from exc
         requirements_by_function: dict[str | None, list[tuple[Item, str]]] = {}
+        subcomponents: list[Item] = []
         if item.kind == "component":
+            subcomponents = [
+                child
+                for child in store.list_items(product_id=product.id)
+                if child.kind == "component" and child.parent_id == item.id
+            ]
             for requirement in store.list_component_requirements(item.id):
                 if requirement.requirement_identifier is None:
                     raise RuntimeError(
@@ -172,7 +194,24 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 "rendered_markdown": markdown.render(document),
                 "error": error,
                 "requirements_by_function": requirements_by_function,
+                "subcomponents": subcomponents,
                 "open_create_requirement_dialog": open_create_requirement_dialog,
+                "create_child_kind": create_child_kind,
+                "create_child_title": create_child_title,
+                "create_child_short_name": create_child_short_name,
+                "create_child_subtype": create_child_subtype,
+                "create_child_focus": create_child_focus,
+                "create_child_function_name": create_child_function_name,
+                "create_child_allocated_to": create_child_allocated_to,
+                "create_child_verification_method": create_child_verification_method,
+                "create_child_result": create_child_result,
+                "details_error": details_error,
+                "open_edit_component_dialog": open_edit_component_dialog,
+                "edit_component_url": edit_component_url,
+                "edit_component_title": edit_component_title,
+                "edit_component_short_name": edit_component_short_name,
+                "edit_component_subtype": edit_component_subtype,
+                "edit_component_focus": edit_component_focus,
             },
             status_code=status_code,
         )
@@ -277,8 +316,11 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 status_code=400, detail="Only components can be deleted this way."
             )
         product_id = item.product_id
+        parent_id = item.parent_id
         if not store.delete_component(item_id):
             raise HTTPException(status_code=404, detail="Component not found.")
+        if parent_id is not None:
+            return RedirectResponse(url=f"/items/{parent_id}", status_code=303)
         return RedirectResponse(url=f"/products/{product_id}", status_code=303)
 
     @app.post("/items", response_class=HTMLResponse)
@@ -288,27 +330,36 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         product_id = str(form.get("product_id", "")).strip()
         kind = str(form.get("kind", ""))
         parent_id = str(form.get("parent_id", "")).strip() or None
+        title = str(form.get("title", ""))
+        short_name = str(form.get("short_name", "")).strip() or None
+        subtype = str(form.get("subtype", "")).strip() or "software"
+        focus = str(form.get("focus", "")).strip() or "requirements"
+        function_name = str(form.get("function_name", "")).strip() or None
+        allocated_to = str(form.get("allocated_to", "")).strip() or None
+        verification_method = (
+            str(form.get("verification_method", "")).strip() or None
+        )
+        result = str(form.get("result", "")).strip() or None
+        return_to_parent = str(form.get("return_to_parent", "")) == "true"
         product = store.get_product(product_id)
         if product is None:
             raise HTTPException(status_code=400, detail="Choose a valid product.")
         try:
             item = store.create_item(
-                title=str(form.get("title", "")),
+                title=title,
                 kind=kind,
                 parent_id=parent_id,
-                short_name=str(form.get("short_name", "")).strip() or None,
-                subtype=str(form.get("subtype", "")).strip() or "software",
-                focus=str(form.get("focus", "")).strip() or "requirements",
+                short_name=short_name,
+                subtype=subtype,
+                focus=focus,
                 product_id=product_id,
-                function_name=str(form.get("function_name", "")).strip() or None,
-                allocated_to=str(form.get("allocated_to", "")).strip() or None,
-                verification_method=(
-                    str(form.get("verification_method", "")).strip() or None
-                ),
-                result=str(form.get("result", "")).strip() or None,
+                function_name=function_name,
+                allocated_to=allocated_to,
+                verification_method=verification_method,
+                result=result,
             )
         except ValueError as exc:
-            if kind == "requirement" and parent_id is not None:
+            if kind in {"component", "requirement"} and parent_id is not None:
                 parent = store.get_item(parent_id)
                 if (
                     parent is not None
@@ -321,6 +372,15 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                         error=str(exc),
                         status_code=400,
                         open_create_requirement_dialog=True,
+                        create_child_kind=kind,
+                        create_child_title=title,
+                        create_child_short_name=short_name or "",
+                        create_child_subtype=subtype,
+                        create_child_focus=focus,
+                        create_child_function_name=function_name or "",
+                        create_child_allocated_to=allocated_to or "",
+                        create_child_verification_method=verification_method or "",
+                        create_child_result=result or "",
                     )
             return render_product(
                 request,
@@ -329,6 +389,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 status_code=400,
                 open_create_item_dialog=kind == "component",
             )
+        if item.kind == "component" and return_to_parent and item.parent_id is not None:
+            return RedirectResponse(url=f"/items/{item.parent_id}", status_code=303)
         return RedirectResponse(url=f"/items/{item.id}", status_code=303)
 
     @app.get("/items/{item_id}", response_class=HTMLResponse)
@@ -362,6 +424,24 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 title=title,
             )
         except ValueError as exc:
+            if item.parent_id is not None:
+                parent = store.get_item(item.parent_id)
+                if parent is None or parent.kind != "component":
+                    raise HTTPException(
+                        status_code=500, detail="The component's parent is missing."
+                    ) from exc
+                return render_item(
+                    request,
+                    parent,
+                    details_error=str(exc),
+                    status_code=400,
+                    open_edit_component_dialog=True,
+                    edit_component_url=f"/items/{item.id}/details",
+                    edit_component_title=title,
+                    edit_component_short_name=short_name,
+                    edit_component_subtype=subtype,
+                    edit_component_focus=focus,
+                )
             product = store.get_product(item.product_id or "")
             if product is None:
                 raise HTTPException(
@@ -379,6 +459,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 edit_component_subtype=subtype,
                 edit_component_focus=focus,
             )
+        if item.parent_id is not None:
+            return RedirectResponse(url=f"/items/{item.parent_id}", status_code=303)
         return RedirectResponse(url=f"/products/{item.product_id}", status_code=303)
 
     @app.post("/items/{item_id}/requirement-details", response_class=HTMLResponse)

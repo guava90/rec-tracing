@@ -1,3 +1,5 @@
+import re
+
 from fastapi.testclient import TestClient
 
 from rec_tracing.main import create_app
@@ -155,13 +157,24 @@ def test_component_page_has_create_requirement_dialog(tmp_path):
         )
 
     assert 'data-open-create-requirement' in page.text
-    assert "Create req" in page.text
-    assert 'data-create-requirement-dialog' in page.text
+    assert "Create item" in page.text
+    assert not re.search(
+        r'data-open-create-requirement>\s*Create req\s*</button>', page.text
+    )
+    assert 'for="child-title">Short text</label>' in page.text
+    assert "Short text / title" not in page.text
+    assert 'data-create-child-dialog' in page.text
     assert f'name="parent_id" value="{component_id}"' in page.text
-    assert 'name="kind" value="requirement"' in page.text
+    assert 'name="kind" data-child-kind' in page.text
+    assert 'value="requirement"' in page.text
+    assert 'value="component"' in page.text
+    assert 'data-child-fields="component" hidden' in page.text
+    assert 'data-child-fields="requirement"' in page.text
+    assert 'name="return_to_parent" value="true"' in page.text
     assert 'data-open-on-load="true"' in invalid_response.text
     assert "Enter a title." in invalid_response.text
-    assert '"[data-create-requirement-dialog]"' in script.text
+    assert '"[data-create-child-dialog]"' in script.text
+    assert 'data-create-child-dialog' in invalid_response.text
 
 
 def test_product_page_lists_top_level_and_nested_components_separately(tmp_path):
@@ -295,7 +308,7 @@ def test_deleting_top_level_component_removes_nested_items_and_documents(tmp_pat
             f"/components/{nested_id}/delete",
             follow_redirects=False,
         )
-        after_nested_delete_page = client.get(product_url)
+        after_nested_delete_page = client.get(component_url)
         deleted_nested_page = client.get(f"/items/{nested_id}")
         deleted_requirement_page = client.get(
             requirement_response.headers["location"]
@@ -309,7 +322,7 @@ def test_deleting_top_level_component_removes_nested_items_and_documents(tmp_pat
 
     assert "Subsystem" in product_page.text
     assert nested_delete_response.status_code == 303
-    assert nested_delete_response.headers["location"] == product_url
+    assert nested_delete_response.headers["location"] == component_url
     assert "System" in after_nested_delete_page.text
     assert "Subsystem" not in after_nested_delete_page.text
     assert deleted_nested_page.status_code == 404
@@ -321,6 +334,100 @@ def test_deleting_top_level_component_removes_nested_items_and_documents(tmp_pat
     assert not (tmp_path / "documents" / f"{component_id}.md").exists()
     assert not (tmp_path / "documents" / f"{nested_id}.md").exists()
     assert not (tmp_path / "documents" / f"{requirement_id}.md").exists()
+
+
+def test_component_dialog_creates_lists_and_manages_subcomponents(tmp_path):
+    with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
+        product_url = create_product(client)
+        product_id = product_url.rsplit("/", 1)[-1]
+        parent_response = client.post(
+            "/items",
+            data={
+                "title": "Platform",
+                "kind": "component",
+                "short_name": "PLAT",
+                "product_id": product_id,
+            },
+            follow_redirects=False,
+        )
+        parent_url = parent_response.headers["location"]
+        parent_id = parent_url.rsplit("/", 1)[-1]
+        invalid_child_response = client.post(
+            "/items",
+            data={
+                "title": "Child component",
+                "kind": "component",
+                "short_name": "",
+                "parent_id": parent_id,
+                "product_id": product_id,
+                "return_to_parent": "true",
+            },
+        )
+        child_response = client.post(
+            "/items",
+            data={
+                "title": "Identity service",
+                "kind": "component",
+                "short_name": "IDENT",
+                "subtype": "software",
+                "focus": "code",
+                "parent_id": parent_id,
+                "product_id": product_id,
+                "return_to_parent": "true",
+            },
+            follow_redirects=False,
+        )
+        parent_page = client.get(parent_url)
+        edit_action = re.search(
+            r'data-edit-url="(/items/[^"]+/details)"', parent_page.text
+        ).group(1)
+        child_url = edit_action.removesuffix("/details")
+        child_id = child_url.rsplit("/", 1)[-1]
+        invalid_edit_response = client.post(
+            f"{child_url}/details",
+            data={
+                "title": "",
+                "short_name": "",
+                "subtype": "software",
+                "focus": "code",
+            },
+        )
+        edit_response = client.post(
+            f"{child_url}/details",
+            data={
+                "title": "Identity",
+                "short_name": "ID",
+                "subtype": "software",
+                "focus": "code",
+            },
+            follow_redirects=False,
+        )
+        delete_response = client.post(
+            f"/components/{child_id}/delete",
+            follow_redirects=False,
+        )
+
+    assert child_response.status_code == 303
+    assert child_response.headers["location"] == parent_url
+    assert child_id != parent_id
+    assert invalid_child_response.status_code == 400
+    assert "Enter a short name for the component." in invalid_child_response.text
+    assert re.search(
+        r'<option value="component" selected>Subcomponent</option>',
+        invalid_child_response.text,
+    )
+    assert '<div data-child-fields="requirement" hidden>' in invalid_child_response.text
+    assert 'id="subcomponents-heading">Subcomponents' in parent_page.text
+    assert "Identity service" in parent_page.text
+    assert f'data-edit-url="/items/{child_id}/details"' in parent_page.text
+    assert f'data-delete-url="/components/{child_id}/delete"' in parent_page.text
+    assert invalid_edit_response.status_code == 400
+    assert 'data-open-on-load="true"' in invalid_edit_response.text
+    assert "Enter a title." in invalid_edit_response.text
+    assert edit_response.status_code == 303
+    assert edit_response.headers["location"] == parent_url
+    assert delete_response.status_code == 303
+    assert delete_response.headers["location"] == parent_url
 
 
 def test_component_metadata_can_be_created_and_updated(tmp_path):
