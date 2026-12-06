@@ -2,6 +2,12 @@
 
 {% block title %}{{ product.name }} · Requirement Tracing{% endblock %}
 
+{% block header_actions %}
+  <button class="header-action" type="button" data-open-create-item>
+    Create item
+  </button>
+{% endblock %}
+
 {% block content %}
   <p><a href="/">← Products</a></p>
   <h1>{{ product.name }}</h1>
@@ -39,50 +45,61 @@
         <p class="muted">No components yet. Add a component to get started.</p>
       {% endif %}
     </section>
-
-    <section class="panel" aria-labelledby="create-heading">
-      <h2 id="create-heading">Add a component or requirement</h2>
-      {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-      <form method="post" action="/items">
-        <input type="hidden" name="product_id" value="{{ product.id }}">
-
-        <label for="title">Title</label>
-        <input id="title" name="title" maxlength="200" required>
-
-        <label for="kind">Item type</label>
-        <select id="kind" name="kind">
-          <option value="component">Component</option>
-          <option value="requirement">Requirement</option>
-        </select>
-
-        <label for="short_name">Short name (optional)</label>
-        <input id="short_name" name="short_name" maxlength="32" placeholder="e.g. API">
-
-        <p class="muted">Subtype and primary focus apply to components only.</p>
-        <label for="subtype">Component subtype</label>
-        <select id="subtype" name="subtype">
-          <option value="software">Software</option>
-          <option value="documentation">Documentation</option>
-        </select>
-
-        <label for="focus">Primary focus</label>
-        <select id="focus" name="focus">
-          <option value="requirements">Requirements</option>
-          <option value="design">Design</option>
-          <option value="code">Code</option>
-        </select>
-
-        <label for="parent_id">Parent component</label>
-        <select id="parent_id" name="parent_id">
-          <option value="">None (top-level component)</option>
-          {% for component in components %}
-            <option value="{{ component.id }}">{{ component.title }}</option>
-          {% endfor %}
-        </select>
-        <p class="muted">Requirements must be placed under a component.</p>
-
-        <button type="submit">Add item</button>
-      </form>
-    </section>
   </div>
+
+  <dialog class="create-dialog" aria-labelledby="create-item-heading"
+          data-create-item-dialog
+          data-open-on-load="{{ 'true' if open_create_item_dialog else 'false' }}">
+    <h2 id="create-item-heading">Add a component or requirement</h2>
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    <form method="post" action="/items">
+      <input type="hidden" name="product_id" value="{{ product.id }}">
+
+      <label for="title">Title</label>
+      <input id="title" name="title" maxlength="200" required autofocus>
+
+      <label for="kind">Item type</label>
+      <select id="kind" name="kind">
+        <option value="component">Component</option>
+        <option value="requirement">Requirement</option>
+      </select>
+
+      <label for="short_name">Short name (optional)</label>
+      <input id="short_name" name="short_name" maxlength="32" placeholder="e.g. API">
+
+      <p class="muted">Subtype and primary focus apply to components only.</p>
+      <label for="subtype">Component subtype</label>
+      <select id="subtype" name="subtype">
+        <option value="software">Software</option>
+        <option value="documentation">Documentation</option>
+      </select>
+
+      <label for="focus">Primary focus</label>
+      <select id="focus" name="focus">
+        <option value="requirements">Requirements</option>
+        <option value="design">Design</option>
+        <option value="code">Code</option>
+      </select>
+
+      <label for="parent_id">Parent component</label>
+      <select id="parent_id" name="parent_id">
+        <option value="">None (top-level component)</option>
+        {% for component in components %}
+          <option value="{{ component.id }}">{{ component.title }}</option>
+        {% endfor %}
+      </select>
+      <p class="muted">Requirements must be placed under a component.</p>
+
+      <div class="dialog-actions">
+        <button class="button-secondary" type="button" data-cancel-create-item>
+          Cancel
+        </button>
+        <button type="submit">Add item</button>
+      </div>
+    </form>
+  </dialog>
+{% endblock %}
+
+{% block scripts %}
+  <script src="{{ url_for('static', path='/products.js') }}?v={{ asset_version }}" defer></script>
 {% endblock %}

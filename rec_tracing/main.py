@@ -77,6 +77,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         error: str | None = None,
         status_code: int = 200,
         rename_error: str | None = None,
+        open_create_item_dialog: bool = False,
     ) -> HTMLResponse:
         items = store.list_items(product_id=product.id)
         return templates.TemplateResponse(
@@ -88,6 +89,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 "components": [item for item in items if item.kind == "component"],
                 "error": error,
                 "rename_error": rename_error,
+                "open_create_item_dialog": open_create_item_dialog,
             },
             status_code=status_code,
         )
@@ -198,7 +200,13 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 product_id=product_id,
             )
         except ValueError as exc:
-            return render_product(request, product, error=str(exc), status_code=400)
+            return render_product(
+                request,
+                product,
+                error=str(exc),
+                status_code=400,
+                open_create_item_dialog=True,
+            )
         return RedirectResponse(url=f"/items/{item.id}", status_code=303)
 
     @app.get("/items/{item_id}", response_class=HTMLResponse)

@@ -76,7 +76,24 @@ def test_requirement_requires_a_parent_component(tmp_path):
         )
 
     assert response.status_code == 400
+    assert 'data-open-on-load="true"' in response.text
     assert "Requirements must belong to a component." in response.text
+
+
+def test_product_page_uses_a_create_item_dialog(tmp_path):
+    with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
+        product_url = create_product(client)
+        page = client.get(product_url)
+        script = client.get("/static/products.js")
+
+    assert page.status_code == 200
+    assert 'data-open-create-item' in page.text
+    assert 'data-create-item-dialog' in page.text
+    assert 'data-cancel-create-item' in page.text
+    assert 'action="/items"' in page.text
+    assert "/static/products.js?v=" in page.text
+    assert script.status_code == 200
+    assert '"[data-create-item-dialog]"' in script.text
 
 
 def test_component_metadata_can_be_created_and_updated(tmp_path):

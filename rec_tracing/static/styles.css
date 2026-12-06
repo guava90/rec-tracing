@@ -146,21 +146,23 @@ button:hover {
   background: #f0f2f5;
 }
 
-.product-dialog {
+.create-dialog {
   width: min(30rem, calc(100vw - 2rem));
   max-width: none;
+  max-height: calc(100vh - 2rem);
   padding: 1.5rem;
   border: 1px solid #d5dce5;
   border-radius: 0.5rem;
   color: #20252b;
   box-shadow: 0 1rem 3rem rgb(0 0 0 / 20%);
+  overflow-y: auto;
 }
 
-.product-dialog::backdrop {
+.create-dialog::backdrop {
   background: rgb(23 43 77 / 40%);
 }
 
-.product-dialog h2 {
+.create-dialog h2 {
   margin-top: 0;
 }
 
