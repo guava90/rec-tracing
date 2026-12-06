@@ -77,11 +77,12 @@ def test_requirement_requires_a_parent_component(tmp_path):
         )
 
     assert response.status_code == 400
-    assert 'data-open-on-load="true"' in response.text
+    assert 'name="kind" value="component"' in response.text
+    assert "data-create-item-dialog" in response.text
     assert "Requirements must belong to a component." in response.text
 
 
-def test_product_page_uses_a_create_item_dialog(tmp_path):
+def test_product_page_uses_a_create_component_dialog(tmp_path):
     with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
         product_url = create_product(client)
         page = client.get(product_url)
@@ -92,12 +93,19 @@ def test_product_page_uses_a_create_item_dialog(tmp_path):
     assert 'data-create-item-dialog' in page.text
     assert 'data-cancel-create-item' in page.text
     assert 'action="/items"' in page.text
-    assert 'data-component-short-name' in page.text
-    assert 'required data-component-short-name' in page.text
+    assert 'name="kind" value="component"' in page.text
+    assert 'name="short_name"' in page.text
+    assert 'name="subtype"' in page.text
+    assert 'name="focus"' in page.text
+    assert 'name="parent_id"' in page.text
+    assert 'name="function_name"' not in page.text
+    assert 'name="allocated_to"' not in page.text
+    assert 'name="verification_method"' not in page.text
+    assert 'name="result"' not in page.text
+    assert "Item type" not in page.text
     assert "/static/products.js?v=" in page.text
     assert script.status_code == 200
     assert '"[data-create-item-dialog]"' in script.text
-    assert 'componentShortName.required = itemKind.value === "component"' in script.text
 
 
 def test_component_creation_rejects_missing_short_name(tmp_path):

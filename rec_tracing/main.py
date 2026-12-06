@@ -321,7 +321,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 product,
                 error=str(exc),
                 status_code=400,
-                open_create_item_dialog=True,
+                open_create_item_dialog=kind == "component",
             )
         return RedirectResponse(url=f"/items/{item.id}", status_code=303)
 

@@ -4,7 +4,7 @@
 
 {% block header_actions %}
   <button class="header-action" type="button" data-open-create-item>
-    Create item
+    Create component
   </button>
 {% endblock %}
 
@@ -13,6 +13,9 @@
   <h1>{{ product.name }}</h1>
   {% if product.description %}
     <p class="product-description">{{ product.description }}</p>
+  {% endif %}
+  {% if error and not open_create_item_dialog %}
+    <p class="error" role="alert">{{ error }}</p>
   {% endif %}
   <section class="panel" aria-labelledby="components-heading">
     <h2 id="components-heading">Components and documents</h2>
@@ -136,42 +139,19 @@
   <dialog class="create-dialog" aria-labelledby="create-item-heading"
           data-create-item-dialog
           data-open-on-load="{{ 'true' if open_create_item_dialog else 'false' }}">
-    <h2 id="create-item-heading">Add a component or requirement</h2>
+    <h2 id="create-item-heading">Add a component</h2>
     {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
     <form method="post" action="/items">
       <input type="hidden" name="product_id" value="{{ product.id }}">
+      <input type="hidden" name="kind" value="component">
 
       <label for="title">Title</label>
       <input id="title" name="title" maxlength="200" required autofocus>
 
-      <label for="kind">Item type</label>
-      <select id="kind" name="kind">
-        <option value="component">Component</option>
-        <option value="requirement">Requirement</option>
-      </select>
-
-      <label for="function_name">Function (for requirements)</label>
-      <input id="function_name" name="function_name" maxlength="100"
-             placeholder="e.g. Authentication">
-
-      <p class="muted">
-        Requirements with the same function are grouped together on their component page.
-      </p>
-
-      <label for="allocated_to">Allocated to (for requirements)</label>
-      <input id="allocated_to" name="allocated_to" maxlength="500">
-
-      <label for="verification_method">Verification method (for requirements)</label>
-      <input id="verification_method" name="verification_method" maxlength="500">
-
-      <label for="result">Result (for requirements)</label>
-      <input id="result" name="result" maxlength="500">
-
-      <label for="short_name">Short name (required for components)</label>
+      <label for="short_name">Short name</label>
       <input id="short_name" name="short_name" maxlength="32" placeholder="e.g. API"
-             required data-component-short-name>
+             required>
 
-      <p class="muted">Subtype and primary focus apply to components only.</p>
       <label for="subtype">Component subtype</label>
       <select id="subtype" name="subtype">
         <option value="software">Software</option>
@@ -192,13 +172,12 @@
           <option value="{{ component.id }}">{{ component.title }}</option>
         {% endfor %}
       </select>
-      <p class="muted">Requirements must be placed under a component.</p>
 
       <div class="dialog-actions">
         <button class="button-secondary" type="button" data-cancel-create-item>
           Cancel
         </button>
-        <button type="submit">Add item</button>
+        <button type="submit">Add component</button>
       </div>
     </form>
   </dialog>
