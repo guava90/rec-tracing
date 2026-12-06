@@ -232,6 +232,30 @@ def test_deleting_requirement_removes_document_without_reusing_its_serial(tmp_pa
     assert not store.delete_requirement(requirement.id)
 
 
+def test_deleting_component_removes_descendants_and_documents(tmp_path):
+    store = CatalogStore(tmp_path)
+    store.initialize()
+    product = store.create_product("Product")
+    component = store.create_item("System", "component", product_id=product.id)
+    nested_component = store.create_item(
+        "Subsystem", "component", parent_id=component.id, product_id=product.id
+    )
+    requirement = store.create_item(
+        "System requirement", "requirement", parent_id=nested_component.id
+    )
+    for item in (component, nested_component, requirement):
+        store.save_markdown(item.id, item.title)
+
+    assert store.delete_component(component.id)
+    assert all(store.get_item(item.id) is None for item in
+               (component, nested_component, requirement))
+    assert all(
+        not (store.documents_dir / f"{item.id}.md").exists()
+        for item in (component, nested_component, requirement)
+    )
+    assert not store.delete_component(component.id)
+
+
 def test_requirement_cannot_be_a_parent(tmp_path):
     store = CatalogStore(tmp_path)
     store.initialize()

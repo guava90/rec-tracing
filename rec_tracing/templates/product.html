@@ -12,45 +12,69 @@
   <p><a href="/">← Products</a></p>
   <h1>{{ product.name }}</h1>
   <div class="layout">
-    <section class="panel" aria-labelledby="tree-heading">
-      <h2 id="tree-heading">Components</h2>
-      {% if tree %}
-        <ul class="tree">
-          {% for item in tree recursive %}
-            <li>
-              <div class="tree-row">
-                {% if item.children %}
-                  <button class="tree-toggle" type="button"
-                          aria-expanded="true"
-                          aria-controls="tree-children-{{ item.id }}"
-                          aria-label="Collapse {{ item.title }}"
-                          data-tree-toggle
-                          data-branch-label="{{ item.title }}"></button>
-                {% else %}
-                  <span class="tree-toggle-spacer" aria-hidden="true"></span>
-                {% endif %}
-                <a href="/items/{{ item.id }}">
-                  {% if item.short_name %}<strong>{{ item.short_name }}</strong> · {% endif %}
-                  {{ item.title }}
-                </a>
-                <span class="item-kind">{{ item.kind }}</span>
-                {% if item.kind == "component" %}
-                  <span class="item-kind">{{ item.subtype }} · {{ item.focus }}</span>
-                {% endif %}
-              </div>
-              {% if item.children %}
-                <ul class="tree-children" id="tree-children-{{ item.id }}">
-                  {{ loop(item.children) }}
-                </ul>
-              {% endif %}
-            </li>
-          {% endfor %}
-        </ul>
+    <section class="panel" aria-labelledby="components-heading">
+      <h2 id="components-heading">Components and documents</h2>
+      {% if top_level_components %}
+        <div class="table-scroll">
+          <table class="components-table">
+            <thead>
+              <tr>
+                <th scope="col">Short name</th>
+                <th scope="col">Short text</th>
+                <th scope="col">Type</th>
+                <th scope="col"><span class="visually-hidden">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in top_level_components %}
+                <tr>
+                  <td>
+                    <a href="/items/{{ item.id }}">
+                      {{ item.short_name or "—" }}
+                    </a>
+                  </td>
+                  <td>{{ item.title }}</td>
+                  <td>{{ item.focus|title if item.focus else "—" }}</td>
+                  <td class="component-actions">
+                    <button class="icon-button button-danger" type="button"
+                            aria-label="Delete {{ item.title }}"
+                            title="Delete component or document"
+                            data-open-delete-component
+                            data-delete-url="/components/{{ item.id }}/delete"
+                            data-component-title="{{ item.title }}">
+                      <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false">
+                        <path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"></path>
+                      </svg>
+                    </button>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
       {% else %}
-        <p class="muted">No components yet. Add a component to get started.</p>
+        <p class="muted">No top-level components or documents yet.</p>
       {% endif %}
     </section>
   </div>
+
+  <dialog class="create-dialog" aria-labelledby="delete-component-heading"
+          data-delete-component-dialog
+          data-open-on-load="false">
+    <h2 id="delete-component-heading">Delete component or document?</h2>
+    <p>
+      Delete <strong data-delete-component-title></strong> and all nested
+      components, requirements, and documents? This cannot be undone.
+    </p>
+    <form method="post" action="">
+      <div class="dialog-actions">
+        <button class="button-secondary" type="button" data-cancel-delete-component>
+          Cancel
+        </button>
+        <button class="button-danger" type="submit">Delete</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog class="create-dialog" aria-labelledby="create-item-heading"
           data-create-item-dialog

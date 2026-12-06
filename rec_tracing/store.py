@@ -313,6 +313,33 @@ class CatalogStore:
         self._document_path(item_id).unlink(missing_ok=True)
         return True
 
+    def delete_component(self, item_id: str) -> bool:
+        with self._connection() as connection:
+            row = connection.execute(
+                "SELECT kind FROM items WHERE id = ?", (item_id,)
+            ).fetchone()
+            if row is None:
+                return False
+            if row["kind"] != "component":
+                raise ValueError("Only components can be deleted this way.")
+            item_rows = connection.execute(
+                """
+                WITH RECURSIVE descendants(id) AS (
+                    SELECT id FROM items WHERE id = ?
+                    UNION ALL
+                    SELECT items.id
+                    FROM items JOIN descendants ON items.parent_id = descendants.id
+                )
+                SELECT id FROM descendants
+                """,
+                (item_id,),
+            ).fetchall()
+            connection.execute("DELETE FROM items WHERE id = ?", (item_id,))
+
+        for item in item_rows:
+            self._document_path(item["id"]).unlink(missing_ok=True)
+        return True
+
     def get_product(self, product_id: str) -> Product | None:
         with self._connection() as connection:
             row = connection.execute(

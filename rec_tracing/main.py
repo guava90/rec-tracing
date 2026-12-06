@@ -92,7 +92,11 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             name="product.html",
             context={
                 "product": product,
-                "tree": store.list_tree(product.id, components_only=True),
+                "top_level_components": [
+                    item
+                    for item in items
+                    if item.kind == "component" and item.parent_id is None
+                ],
                 "components": [item for item in items if item.kind == "component"],
                 "error": error,
                 "open_create_item_dialog": open_create_item_dialog,
@@ -222,6 +226,25 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         if not store.delete_requirement(item_id):
             raise HTTPException(status_code=404, detail="Requirement not found.")
         return RedirectResponse(url=f"/items/{item.parent_id}", status_code=303)
+
+    @app.post("/components/{item_id}/delete")
+    async def delete_component(request: Request, item_id: str) -> Response:
+        check_same_origin(request)
+        item = store.get_item(item_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="Component not found.")
+        if item.kind != "component":
+            raise HTTPException(
+                status_code=400, detail="Only components can be deleted this way."
+            )
+        if item.parent_id is not None:
+            raise HTTPException(
+                status_code=400, detail="Only top-level components can be deleted here."
+            )
+        product_id = item.product_id
+        if not store.delete_component(item_id):
+            raise HTTPException(status_code=404, detail="Component not found.")
+        return RedirectResponse(url=f"/products/{product_id}", status_code=303)
 
     @app.post("/items", response_class=HTMLResponse)
     async def create_item(request: Request) -> Response:

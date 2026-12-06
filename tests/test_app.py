@@ -133,15 +133,17 @@ def test_component_page_has_create_requirement_dialog(tmp_path):
     assert '"[data-create-requirement-dialog]"' in script.text
 
 
-def test_component_tree_branches_render_as_collapsible_rows(tmp_path):
+def test_product_page_lists_only_top_level_components_and_documents(tmp_path):
     with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
         product_url = create_product(client)
         product_id = product_url.rsplit("/", 1)[-1]
         component_response = client.post(
             "/items",
             data={
-                "title": "Engine",
+                "title": "Engine platform",
                 "kind": "component",
+                "short_name": "ENG",
+                "focus": "requirements",
                 "product_id": product_id,
             },
             follow_redirects=False,
@@ -150,7 +152,7 @@ def test_component_tree_branches_render_as_collapsible_rows(tmp_path):
         nested_component_response = client.post(
             "/items",
             data={
-                "title": "Drive",
+                "title": "Nested drive",
                 "kind": "component",
                 "parent_id": component_id,
                 "product_id": product_id,
@@ -163,28 +165,106 @@ def test_component_tree_branches_render_as_collapsible_rows(tmp_path):
         client.post(
             "/items",
             data={
-                "title": "Startup requirement",
+                "title": "Nested requirement",
                 "kind": "requirement",
                 "parent_id": nested_component_id,
                 "product_id": product_id,
             },
             follow_redirects=False,
         )
+        document_response = client.post(
+            "/items",
+            data={
+                "title": "System design document",
+                "kind": "component",
+                "short_name": "SYS-DOC",
+                "subtype": "documentation",
+                "focus": "design",
+                "product_id": product_id,
+            },
+            follow_redirects=False,
+        )
+        document_id = document_response.headers["location"].rsplit("/", 1)[-1]
         page = client.get(product_url)
         script = client.get("/static/products.js")
         styles = client.get("/static/styles.css")
 
-    assert 'aria-expanded="true"' in page.text
-    assert f'aria-controls="tree-children-{component_id}"' in page.text
-    assert 'data-tree-toggle' in page.text
-    assert 'class="tree-children" id="tree-children-' in page.text
-    assert "Drive" in page.text
-    assert "Startup requirement" not in page.text
-    assert "Components and requirements" not in page.text
-    assert 'children.hidden = expanded' in script.text
-    assert ".tree-toggle::before" in styles.text
-    assert '.tree-toggle[aria-expanded="true"]::before' in styles.text
-    assert "border-left: 0.45rem solid currentColor" in styles.text
+    assert "<th scope=\"col\">Short name</th>" in page.text
+    assert "<th scope=\"col\">Short text</th>" in page.text
+    assert "<th scope=\"col\">Type</th>" in page.text
+    assert "ENG" in page.text
+    assert "<td>Engine platform</td>" in page.text
+    assert "Requirements" in page.text
+    assert "SYS-DOC" in page.text
+    assert "System design document" in page.text
+    assert "Design" in page.text
+    assert f'href="/items/{nested_component_id}"' not in page.text
+    assert "Nested requirement" not in page.text
+    assert f'data-delete-url="/components/{component_id}/delete"' in page.text
+    assert f'data-delete-url="/components/{document_id}/delete"' in page.text
+    assert "data-delete-component-dialog" in page.text
+    assert "data-cancel-delete-component" in page.text
+    assert "all nested" in page.text
+    assert "[data-delete-component-dialog]" in script.text
+    assert ".components-table" in styles.text
+
+
+def test_deleting_top_level_component_removes_nested_items_and_documents(tmp_path):
+    with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
+        product_url = create_product(client)
+        product_id = product_url.rsplit("/", 1)[-1]
+        component_response = client.post(
+            "/items",
+            data={
+                "title": "System",
+                "kind": "component",
+                "product_id": product_id,
+            },
+            follow_redirects=False,
+        )
+        component_url = component_response.headers["location"]
+        component_id = component_url.rsplit("/", 1)[-1]
+        nested_response = client.post(
+            "/items",
+            data={
+                "title": "Subsystem",
+                "kind": "component",
+                "parent_id": component_id,
+                "product_id": product_id,
+            },
+            follow_redirects=False,
+        )
+        nested_id = nested_response.headers["location"].rsplit("/", 1)[-1]
+        requirement_response = client.post(
+            "/items",
+            data={
+                "title": "System requirement",
+                "kind": "requirement",
+                "parent_id": nested_id,
+                "product_id": product_id,
+            },
+            follow_redirects=False,
+        )
+        requirement_id = requirement_response.headers["location"].rsplit("/", 1)[-1]
+        nested_delete_response = client.post(
+            f"/components/{nested_id}/delete",
+            follow_redirects=False,
+        )
+        deletion_response = client.post(
+            f"/components/{component_id}/delete",
+            follow_redirects=False,
+        )
+        updated_page = client.get(product_url)
+        deleted_component_page = client.get(component_url)
+
+    assert nested_delete_response.status_code == 400
+    assert deletion_response.status_code == 303
+    assert deletion_response.headers["location"] == product_url
+    assert "System" not in updated_page.text
+    assert deleted_component_page.status_code == 404
+    assert not (tmp_path / "documents" / f"{component_id}.md").exists()
+    assert not (tmp_path / "documents" / f"{nested_id}.md").exists()
+    assert not (tmp_path / "documents" / f"{requirement_id}.md").exists()
 
 
 def test_component_metadata_can_be_created_and_updated(tmp_path):
