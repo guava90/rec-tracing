@@ -644,8 +644,11 @@ def test_component_page_groups_only_direct_requirements_by_function(tmp_path):
     assert "<h3>Authentication</h3>" in nested_component_page.text
     assert "Authenticate user" in nested_component_page.text
     assert "R-ID-001" in nested_component_page.text
-    assert "name=\"function_name\"" in requirement_page.text
-    assert "value=\"Authentication\"" in requirement_page.text
+    assert "Requirement details" not in requirement_page.text
+    assert (
+        f'action="{nested_requirement_url}/requirement-details"'
+        not in requirement_page.text
+    )
     assert update_response.status_code == 303
     assert update_response.headers["location"] == nested_requirement_url
     assert "<h3>Identity</h3>" in updated_component_page.text
@@ -660,6 +663,90 @@ def test_component_page_groups_only_direct_requirements_by_function(tmp_path):
     )
     assert direct_requirement_response.status_code == 303
     assert unassigned_response.status_code == 303
+
+
+def test_requirement_details_can_be_edited_from_component_table(tmp_path):
+    with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
+        product_url = create_product(client)
+        product_id = product_url.rsplit("/", 1)[-1]
+        component_response = client.post(
+            "/items",
+            data={
+                "title": "Platform",
+                "kind": "component",
+                "short_name": "PLAT",
+                "product_id": product_id,
+            },
+            follow_redirects=False,
+        )
+        component_url = component_response.headers["location"]
+        component_id = component_url.rsplit("/", 1)[-1]
+        requirement_response = client.post(
+            "/items",
+            data={
+                "title": "Authenticate user",
+                "kind": "requirement",
+                "parent_id": component_id,
+                "product_id": product_id,
+                "function_name": "Authentication",
+                "allocated_to": "Current team",
+                "verification_method": "Current test",
+                "result": "Pending",
+            },
+            follow_redirects=False,
+        )
+        requirement_url = requirement_response.headers["location"]
+        requirement_id = requirement_url.rsplit("/", 1)[-1]
+        component_page = client.get(component_url)
+        script = client.get("/static/products.js")
+        invalid_response = client.post(
+            f"{requirement_url}/requirement-details",
+            data={
+                "function_name": "f" * 101,
+                "allocated_to": "Updated team",
+                "verification_method": "Updated test",
+                "result": "Pass",
+                "return_to_parent": "true",
+            },
+        )
+        update_response = client.post(
+            f"{requirement_url}/requirement-details",
+            data={
+                "function_name": "Identity",
+                "allocated_to": "QA team",
+                "verification_method": "Integration test",
+                "result": "Pass",
+                "return_to_parent": "true",
+            },
+            follow_redirects=False,
+        )
+        updated_page = client.get(component_url)
+
+    assert (
+        f'data-edit-url="{requirement_url}/requirement-details"'
+        in component_page.text
+    )
+    assert 'data-open-edit-requirement' in component_page.text
+    assert 'data-function-name="Authentication"' in component_page.text
+    assert 'data-allocated-to="Current team"' in component_page.text
+    assert component_page.text.index(
+        "data-open-edit-requirement"
+    ) < component_page.text.index("data-open-delete-requirement")
+    assert "[data-edit-requirement-dialog]" in script.text
+    assert invalid_response.status_code == 400
+    assert 'data-open-on-load="true"' in invalid_response.text
+    assert "Function names must be 100 characters or fewer." in invalid_response.text
+    assert (
+        f'data-edit-url="/items/{requirement_id}/requirement-details"'
+        in invalid_response.text
+    )
+    assert 'value="Updated team"' in invalid_response.text
+    assert update_response.status_code == 303
+    assert update_response.headers["location"] == component_url
+    assert "<h3>Identity</h3>" in updated_page.text
+    assert "QA team" in updated_page.text
+    assert "Integration test" in updated_page.text
+    assert "Pass" in updated_page.text
 
 
 def test_requirement_table_delete_button_confirms_and_deletes_requirement(tmp_path):

@@ -57,7 +57,7 @@ separate table. Use Create item to add either a requirement or a subcomponent.
 Requirements under nested components are shown on those components' pages.
 Requirement rows include an ID and short
 text, allocation, verification method, and result. These fields can be set when
-creating a requirement or updated from its requirement page. Requirement IDs
+creating a requirement or updated with the row's Edit button. Requirement IDs
 use `R-<component short name>-<serial>` (for example `R-API-001`), with the
 component title used when it has no short name. Serials are numbered per
 component, and the generated ID remains stable if the component short name

@@ -100,6 +100,21 @@ setupDialog(
   },
 );
 setupDialog(
+  "[data-edit-requirement-dialog]",
+  "[data-open-edit-requirement]",
+  "[data-cancel-edit-requirement]",
+  (dialog, source) => {
+    dialog.querySelector("form").action = source.dataset.editUrl;
+    dialog.querySelector("[name='function_name']").value =
+      source.dataset.functionName;
+    dialog.querySelector("[name='allocated_to']").value =
+      source.dataset.allocatedTo;
+    dialog.querySelector("[name='verification_method']").value =
+      source.dataset.verificationMethod;
+    dialog.querySelector("[name='result']").value = source.dataset.result;
+  },
+);
+setupDialog(
   "[data-delete-component-dialog]",
   "[data-open-delete-component]",
   "[data-cancel-delete-component]",

@@ -157,6 +157,13 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         edit_component_short_name: str = "",
         edit_component_subtype: str = "software",
         edit_component_focus: str = "requirements",
+        requirement_details_error: str | None = None,
+        open_edit_requirement_dialog: bool = False,
+        edit_requirement_url: str = "",
+        edit_requirement_function_name: str = "",
+        edit_requirement_allocated_to: str = "",
+        edit_requirement_verification_method: str = "",
+        edit_requirement_result: str = "",
     ) -> HTMLResponse:
         product = store.get_product(item.product_id or "")
         if product is None:
@@ -213,6 +220,13 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 "edit_component_short_name": edit_component_short_name,
                 "edit_component_subtype": edit_component_subtype,
                 "edit_component_focus": edit_component_focus,
+                "requirement_details_error": requirement_details_error,
+                "open_edit_requirement_dialog": open_edit_requirement_dialog,
+                "edit_requirement_url": edit_requirement_url,
+                "edit_requirement_function_name": edit_requirement_function_name,
+                "edit_requirement_allocated_to": edit_requirement_allocated_to,
+                "edit_requirement_verification_method": edit_requirement_verification_method,
+                "edit_requirement_result": edit_requirement_result,
             },
             status_code=status_code,
         )
@@ -475,16 +489,43 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 status_code=400, detail="Only requirements can be assigned a function."
             )
         form = await request.form()
+        function_name = str(form.get("function_name", "")).strip() or None
+        allocated_to = str(form.get("allocated_to", "")).strip() or None
+        verification_method = (
+            str(form.get("verification_method", "")).strip() or None
+        )
+        result = str(form.get("result", "")).strip() or None
+        return_to_parent = str(form.get("return_to_parent", "")) == "true"
         try:
             store.update_requirement_details(
                 item_id,
-                str(form.get("function_name", "")).strip() or None,
-                str(form.get("allocated_to", "")).strip() or None,
-                str(form.get("verification_method", "")).strip() or None,
-                str(form.get("result", "")).strip() or None,
+                function_name,
+                allocated_to,
+                verification_method,
+                result,
             )
         except ValueError as exc:
+            if return_to_parent and item.parent_id is not None:
+                parent = store.get_item(item.parent_id)
+                if parent is None or parent.kind != "component":
+                    raise HTTPException(
+                        status_code=500, detail="The requirement's parent is missing."
+                    ) from exc
+                return render_item(
+                    request,
+                    parent,
+                    requirement_details_error=str(exc),
+                    status_code=400,
+                    open_edit_requirement_dialog=True,
+                    edit_requirement_url=f"/items/{item.id}/requirement-details",
+                    edit_requirement_function_name=function_name or "",
+                    edit_requirement_allocated_to=allocated_to or "",
+                    edit_requirement_verification_method=verification_method or "",
+                    edit_requirement_result=result or "",
+                )
             return render_item(request, item, error=str(exc), status_code=400)
+        if return_to_parent and item.parent_id is not None:
+            return RedirectResponse(url=f"/items/{item.parent_id}", status_code=303)
         return RedirectResponse(url=f"/items/{item.id}", status_code=303)
 
     @app.post("/items/{item_id}/document", response_class=HTMLResponse)
