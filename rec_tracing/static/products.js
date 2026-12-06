@@ -1,34 +1,54 @@
-const setupCreateDialog = (dialogSelector, openButtonSelector, cancelButtonSelector) => {
+const setPageUnavailable = (unavailable) => {
+  document.body.classList.toggle("modal-open", unavailable);
+};
+
+const setupDialog = (
+  dialogSelector,
+  openButtonSelector,
+  cancelButtonSelector,
+  prepareDialog = () => {},
+) => {
   const dialog = document.querySelector(dialogSelector);
-  const openButton = document.querySelector(openButtonSelector);
+  const openButtons = document.querySelectorAll(openButtonSelector);
   const cancelButton = document.querySelector(cancelButtonSelector);
 
-  if (dialog instanceof HTMLDialogElement && openButton && cancelButton) {
-    const setPageUnavailable = (unavailable) => {
-      document.body.classList.toggle("modal-open", unavailable);
-    };
-
-    openButton.addEventListener("click", () => {
+  if (dialog instanceof HTMLDialogElement && openButtons.length && cancelButton) {
+    const openDialog = (source) => {
+      prepareDialog(dialog, source);
       dialog.showModal();
       setPageUnavailable(true);
+    };
+
+    openButtons.forEach((openButton) => {
+      openButton.addEventListener("click", () => openDialog(openButton));
     });
     cancelButton.addEventListener("click", () => dialog.close());
     dialog.addEventListener("close", () => setPageUnavailable(false));
 
     if (dialog.dataset.openOnLoad === "true") {
-      dialog.showModal();
-      setPageUnavailable(true);
+      openDialog(dialog);
     }
   }
 };
 
-setupCreateDialog(
+setupDialog(
   "[data-create-product-dialog]",
   "[data-open-create-product]",
   "[data-cancel-create-product]",
 );
-setupCreateDialog(
+setupDialog(
   "[data-create-item-dialog]",
   "[data-open-create-item]",
   "[data-cancel-create-item]",
+);
+setupDialog(
+  "[data-rename-product-dialog]",
+  "[data-open-rename-product]",
+  "[data-cancel-rename-product]",
+  (dialog, source) => {
+    const form = dialog.querySelector("form");
+    const input = dialog.querySelector("input[name='name']");
+    form.action = source.dataset.renameUrl;
+    input.value = source.dataset.productName;
+  },
 );

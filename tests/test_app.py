@@ -208,18 +208,24 @@ def test_products_are_listed_before_scoped_component_trees(tmp_path):
         assert "Visible component" not in second_page.text
 
 
-def test_product_can_be_renamed_from_its_page(tmp_path):
+def test_product_can_be_renamed_from_products_page(tmp_path):
     with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
         product_url = create_product(client, "Old name")
+        product_id = product_url.rsplit("/", 1)[-1]
+        landing_page = client.get("/")
+        component_page = client.get(product_url)
         response = client.post(
             f"{product_url}/rename",
             data={"name": "New name"},
             follow_redirects=False,
         )
 
+        assert f'data-rename-url="/products/{product_id}/rename"' in landing_page.text
+        assert "data-open-rename-product" in landing_page.text
+        assert "Rename product" not in component_page.text
         assert response.status_code == 303
-        assert response.headers["location"] == product_url
-        assert "New name" in client.get(product_url).text
+        assert response.headers["location"] == "/"
+        assert "New name" in client.get("/").text
 
 
 def test_blank_product_name_is_rejected_when_renaming(tmp_path):
@@ -231,5 +237,7 @@ def test_blank_product_name_is_rejected_when_renaming(tmp_path):
         )
 
         assert response.status_code == 400
+        assert 'data-open-on-load="true"' in response.text
+        assert 'data-product-name="Keep this name"' in response.text
         assert "Enter a product name." in response.text
         assert "Keep this name" in response.text

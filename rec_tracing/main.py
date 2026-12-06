@@ -59,6 +59,10 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         error: str | None = None,
         status_code: int = 200,
         open_create_dialog: bool = False,
+        rename_error: str | None = None,
+        open_rename_dialog: bool = False,
+        rename_action_url: str = "",
+        rename_product_name: str = "",
     ) -> HTMLResponse:
         return templates.TemplateResponse(
             request=request,
@@ -67,6 +71,10 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 "products": store.list_products(),
                 "error": error,
                 "open_create_dialog": open_create_dialog,
+                "rename_error": rename_error,
+                "open_rename_dialog": open_rename_dialog,
+                "rename_action_url": rename_action_url,
+                "rename_product_name": rename_product_name,
             },
             status_code=status_code,
         )
@@ -76,7 +84,6 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         product: Product,
         error: str | None = None,
         status_code: int = 200,
-        rename_error: str | None = None,
         open_create_item_dialog: bool = False,
     ) -> HTMLResponse:
         items = store.list_items(product_id=product.id)
@@ -88,7 +95,6 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 "tree": store.list_tree(product.id),
                 "components": [item for item in items if item.kind == "component"],
                 "error": error,
-                "rename_error": rename_error,
                 "open_create_item_dialog": open_create_item_dialog,
             },
             status_code=status_code,
@@ -173,13 +179,15 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 str(form.get("name", "")),
             )
         except ValueError as exc:
-            return render_product(
+            return render_index(
                 request,
-                product,
                 rename_error=str(exc),
                 status_code=400,
+                open_rename_dialog=True,
+                rename_action_url=f"/products/{product.id}/rename",
+                rename_product_name=product.name,
             )
-        return RedirectResponse(url=f"/products/{product.id}", status_code=303)
+        return RedirectResponse(url="/", status_code=303)
 
     @app.post("/items", response_class=HTMLResponse)
     async def create_item(request: Request) -> Response:

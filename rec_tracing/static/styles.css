@@ -84,6 +84,18 @@ body.modal-open > .page > :not(dialog) {
   margin: 0.55rem 0;
 }
 
+.product-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.product-row a {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .item-kind,
 .muted,
 .component-meta {
