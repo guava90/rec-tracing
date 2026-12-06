@@ -13,6 +13,8 @@ from typing import Iterator
 MAX_MARKDOWN_BYTES = 1_000_000
 MAX_TITLE_LENGTH = 200
 MAX_SHORT_NAME_LENGTH = 32
+MAX_FUNCTION_NAME_LENGTH = 100
+MAX_REQUIREMENT_TEXT_LENGTH = 500
 COMPONENT_SUBTYPES = {"software", "documentation"}
 COMPONENT_FOCI = {"requirements", "design", "code"}
 
@@ -33,6 +35,12 @@ class Item:
     short_name: str | None = None
     subtype: str | None = None
     focus: str | None = None
+    function_name: str | None = None
+    allocated_to: str | None = None
+    verification_method: str | None = None
+    result: str | None = None
+    requirement_serial: int | None = None
+    requirement_identifier: str | None = None
     children: list[Item] = field(default_factory=list)
 
 
@@ -68,7 +76,32 @@ class CatalogStore:
                     focus TEXT CHECK(
                         focus IS NULL OR focus IN ('requirements', 'design', 'code')
                     ),
+                    function_name TEXT CHECK(
+                        function_name IS NULL OR
+                        length(function_name) BETWEEN 1 AND 100
+                    ),
+                    allocated_to TEXT CHECK(
+                        allocated_to IS NULL OR
+                        length(allocated_to) BETWEEN 1 AND 500
+                    ),
+                    verification_method TEXT CHECK(
+                        verification_method IS NULL OR
+                        length(verification_method) BETWEEN 1 AND 500
+                    ),
+                    result TEXT CHECK(result IS NULL OR length(result) BETWEEN 1 AND 500),
+                    requirement_serial INTEGER CHECK(
+                        requirement_serial IS NULL OR requirement_serial > 0
+                    ),
+                    requirement_identifier TEXT,
                     CHECK(kind != 'requirement' OR parent_id IS NOT NULL)
+                )
+                """
+            )
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS requirement_counters (
+                    component_id TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+                    next_serial INTEGER NOT NULL CHECK(next_serial > 0)
                 )
                 """
             )
@@ -92,6 +125,78 @@ class CatalogStore:
                 )
                 connection.execute(
                     "UPDATE items SET focus = 'requirements' WHERE kind = 'component'"
+                )
+            if "function_name" not in existing_columns:
+                connection.execute(
+                    "ALTER TABLE items ADD COLUMN function_name TEXT "
+                    "CHECK(function_name IS NULL OR length(function_name) BETWEEN 1 AND 100)"
+                )
+            if "allocated_to" not in existing_columns:
+                connection.execute(
+                    "ALTER TABLE items ADD COLUMN allocated_to TEXT "
+                    "CHECK(allocated_to IS NULL OR length(allocated_to) BETWEEN 1 AND 500)"
+                )
+            if "verification_method" not in existing_columns:
+                connection.execute(
+                    "ALTER TABLE items ADD COLUMN verification_method TEXT "
+                    "CHECK(verification_method IS NULL OR "
+                    "length(verification_method) BETWEEN 1 AND 500)"
+                )
+            if "result" not in existing_columns:
+                connection.execute(
+                    "ALTER TABLE items ADD COLUMN result TEXT "
+                    "CHECK(result IS NULL OR length(result) BETWEEN 1 AND 500)"
+                )
+            if "requirement_serial" not in existing_columns:
+                connection.execute(
+                    "ALTER TABLE items ADD COLUMN requirement_serial INTEGER "
+                    "CHECK(requirement_serial IS NULL OR requirement_serial > 0)"
+                )
+            if "requirement_identifier" not in existing_columns:
+                connection.execute(
+                    "ALTER TABLE items ADD COLUMN requirement_identifier TEXT"
+                )
+            missing_identifiers = connection.execute(
+                "SELECT id, parent_id, requirement_serial, requirement_identifier "
+                "FROM items WHERE kind = 'requirement' AND "
+                "(requirement_serial IS NULL OR requirement_identifier IS NULL) "
+                "ORDER BY parent_id, id"
+            ).fetchall()
+            serials_by_component: dict[str, int] = {}
+            for row in connection.execute(
+                "SELECT parent_id, MAX(requirement_serial) AS max_serial "
+                "FROM items WHERE kind = 'requirement' AND requirement_serial IS NOT NULL "
+                "GROUP BY parent_id"
+            ):
+                serials_by_component[row["parent_id"]] = row["max_serial"]
+            component_names: dict[str, str] = {}
+            for row in missing_identifiers:
+                component_id = row["parent_id"]
+                component_name = component_names.get(component_id)
+                if component_name is None:
+                    parent = connection.execute(
+                        "SELECT title, short_name FROM items WHERE id = ?",
+                        (component_id,),
+                    ).fetchone()
+                    if parent is None:
+                        raise RuntimeError(
+                            f"Requirement {row['id']} references a missing component."
+                        )
+                    component_name = parent["short_name"] or parent["title"]
+                    component_names[component_id] = component_name
+                serial = row["requirement_serial"]
+                if serial is None:
+                    serial = serials_by_component.get(component_id, 0) + 1
+                identifier = row["requirement_identifier"] or (
+                    self.format_requirement_identifier(component_name, serial)
+                )
+                connection.execute(
+                    "UPDATE items SET requirement_serial = ?, "
+                    "requirement_identifier = ? WHERE id = ?",
+                    (serial, identifier, row["id"]),
+                )
+                serials_by_component[component_id] = max(
+                    serials_by_component.get(component_id, 0), serial
                 )
             if "product_id" not in existing_columns:
                 connection.execute(
@@ -133,6 +238,28 @@ class CatalogStore:
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS items_product_id_idx ON items(product_id)"
             )
+            connection.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS "
+                "items_requirement_serial_idx ON items(parent_id, requirement_serial) "
+                "WHERE kind = 'requirement'"
+            )
+            connection.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS "
+                "items_requirement_identifier_idx "
+                "ON items(parent_id, requirement_identifier) "
+                "WHERE kind = 'requirement'"
+            )
+            connection.execute(
+                """
+                INSERT INTO requirement_counters (component_id, next_serial)
+                SELECT parent_id, MAX(requirement_serial) + 1
+                FROM items
+                WHERE kind = 'requirement'
+                GROUP BY parent_id
+                ON CONFLICT(component_id) DO UPDATE SET
+                    next_serial = MAX(requirement_counters.next_serial, excluded.next_serial)
+                """
+            )
 
     def create_product(self, name: str) -> Product:
         name = self._validate_product_name(name)
@@ -173,6 +300,19 @@ class CatalogStore:
             self._document_path(item["id"]).unlink(missing_ok=True)
         return True
 
+    def delete_requirement(self, item_id: str) -> bool:
+        with self._connection() as connection:
+            row = connection.execute(
+                "SELECT kind FROM items WHERE id = ?", (item_id,)
+            ).fetchone()
+            if row is None:
+                return False
+            if row["kind"] != "requirement":
+                raise ValueError("Only requirements can be deleted this way.")
+            connection.execute("DELETE FROM items WHERE id = ?", (item_id,))
+        self._document_path(item_id).unlink(missing_ok=True)
+        return True
+
     def get_product(self, product_id: str) -> Product | None:
         with self._connection() as connection:
             row = connection.execute(
@@ -198,6 +338,10 @@ class CatalogStore:
         subtype: str = "software",
         focus: str = "requirements",
         product_id: str | None = None,
+        function_name: str | None = None,
+        allocated_to: str | None = None,
+        verification_method: str | None = None,
+        result: str | None = None,
     ) -> Item:
         title = title.strip()
         if not title:
@@ -214,6 +358,19 @@ class CatalogStore:
                 )
         if kind == "component":
             self._validate_component_details(subtype, focus)
+            function_name = None
+            allocated_to = None
+            verification_method = None
+            result = None
+        else:
+            function_name = self._validate_function_name(function_name)
+            allocated_to = self._validate_requirement_text(
+                allocated_to, "Allocated to"
+            )
+            verification_method = self._validate_requirement_text(
+                verification_method, "Verification methods"
+            )
+            result = self._validate_requirement_text(result, "Results")
         if kind == "requirement" and parent_id is None:
             raise ValueError("Requirements must belong to a component.")
         parent: Item | None = None
@@ -240,15 +397,57 @@ class CatalogStore:
             short_name=short_name if kind == "component" else None,
             subtype=subtype if kind == "component" else None,
             focus=focus if kind == "component" else None,
+            function_name=function_name,
+            allocated_to=allocated_to,
+            verification_method=verification_method,
+            result=result,
+            requirement_serial=None,
+            requirement_identifier=None,
         )
         document_path = self._document_path(item.id)
         document_path.write_text("", encoding="utf-8")
         try:
             with self._connection() as connection:
+                if item.kind == "requirement":
+                    connection.execute("BEGIN IMMEDIATE")
+                    counter = connection.execute(
+                        "SELECT next_serial FROM requirement_counters "
+                        "WHERE component_id = ?",
+                        (item.parent_id,),
+                    ).fetchone()
+                    if counter is None:
+                        serial = connection.execute(
+                            "SELECT COALESCE(MAX(requirement_serial), 0) + 1 "
+                            "FROM items WHERE parent_id = ? AND kind = 'requirement'",
+                            (item.parent_id,),
+                        ).fetchone()[0]
+                        connection.execute(
+                            "INSERT INTO requirement_counters "
+                            "(component_id, next_serial) VALUES (?, ?)",
+                            (item.parent_id, serial + 1),
+                        )
+                    else:
+                        serial = counter["next_serial"]
+                        connection.execute(
+                            "UPDATE requirement_counters SET next_serial = ? "
+                            "WHERE component_id = ?",
+                            (serial + 1, item.parent_id),
+                        )
+                    item.requirement_serial = serial
+                    if parent is None:
+                        raise RuntimeError(
+                            f"Requirement {item.id} has no parent component."
+                        )
+                    item.requirement_identifier = self.format_requirement_identifier(
+                        parent.short_name or parent.title,
+                        item.requirement_serial,
+                    )
                 connection.execute(
                     "INSERT INTO items "
-                    "(id, title, kind, parent_id, product_id, short_name, subtype, focus) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    "(id, title, kind, parent_id, product_id, short_name, subtype, "
+                    "focus, function_name, allocated_to, verification_method, result, "
+                    "requirement_serial, requirement_identifier) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         item.id,
                         item.title,
@@ -258,6 +457,12 @@ class CatalogStore:
                         item.short_name,
                         item.subtype,
                         item.focus,
+                        item.function_name,
+                        item.allocated_to,
+                        item.verification_method,
+                        item.result,
+                        item.requirement_serial,
+                        item.requirement_identifier,
                     ),
                 )
         except sqlite3.Error:
@@ -269,7 +474,9 @@ class CatalogStore:
         with self._connection() as connection:
             row = connection.execute(
                 "SELECT id, title, kind, parent_id, product_id, "
-                "short_name, subtype, focus "
+                "short_name, subtype, focus, function_name, allocated_to, "
+                "verification_method, result, requirement_serial, "
+                "requirement_identifier "
                 "FROM items WHERE id = ?",
                 (item_id,),
             ).fetchone()
@@ -284,6 +491,12 @@ class CatalogStore:
             short_name=row["short_name"],
             subtype=row["subtype"],
             focus=row["focus"],
+            function_name=row["function_name"],
+            allocated_to=row["allocated_to"],
+            verification_method=row["verification_method"],
+            result=row["result"],
+            requirement_serial=row["requirement_serial"],
+            requirement_identifier=row["requirement_identifier"],
         )
 
     def list_items(self, product_id: str | None = None) -> list[Item]:
@@ -291,13 +504,17 @@ class CatalogStore:
             if product_id is None:
                 rows = connection.execute(
                     "SELECT id, title, kind, parent_id, product_id, "
-                    "short_name, subtype, focus FROM items "
+                    "short_name, subtype, focus, function_name, allocated_to, "
+                    "verification_method, result, requirement_serial, "
+                    "requirement_identifier FROM items "
                     "ORDER BY title COLLATE NOCASE, id"
                 ).fetchall()
             else:
                 rows = connection.execute(
                     "SELECT id, title, kind, parent_id, product_id, "
-                    "short_name, subtype, focus FROM items "
+                    "short_name, subtype, focus, function_name, allocated_to, "
+                    "verification_method, result, requirement_serial, "
+                    "requirement_identifier FROM items "
                     "WHERE product_id = ? ORDER BY title COLLATE NOCASE, id",
                     (product_id,),
                 ).fetchall()
@@ -311,9 +528,64 @@ class CatalogStore:
                 short_name=row["short_name"],
                 subtype=row["subtype"],
                 focus=row["focus"],
+                function_name=row["function_name"],
+                allocated_to=row["allocated_to"],
+                verification_method=row["verification_method"],
+                result=row["result"],
+                requirement_serial=row["requirement_serial"],
+                requirement_identifier=row["requirement_identifier"],
             )
             for row in rows
         ]
+
+    def list_component_requirements(self, component_id: str) -> list[Item]:
+        component = self.get_item(component_id)
+        if component is None:
+            raise KeyError(component_id)
+        if component.kind != "component":
+            raise ValueError("Requirements can only be listed under a component.")
+        with self._connection() as connection:
+            rows = connection.execute(
+                """
+                SELECT id, title, kind, parent_id,
+                       items.product_id, items.short_name, items.subtype,
+                       items.focus, items.function_name, items.allocated_to,
+                       items.verification_method, items.result,
+                       items.requirement_serial, items.requirement_identifier
+                FROM items
+                WHERE kind = 'requirement' AND parent_id = ?
+                ORDER BY CASE WHEN function_name IS NULL THEN 1 ELSE 0 END,
+                         function_name COLLATE NOCASE,
+                         title COLLATE NOCASE, id
+                """,
+                (component_id,),
+            ).fetchall()
+        return [
+            Item(
+                id=row["id"],
+                title=row["title"],
+                kind=row["kind"],
+                parent_id=row["parent_id"],
+                product_id=row["product_id"],
+                short_name=row["short_name"],
+                subtype=row["subtype"],
+                focus=row["focus"],
+                function_name=row["function_name"],
+                allocated_to=row["allocated_to"],
+                verification_method=row["verification_method"],
+                result=row["result"],
+                requirement_serial=row["requirement_serial"],
+                requirement_identifier=row["requirement_identifier"],
+            )
+            for row in rows
+        ]
+
+    @staticmethod
+    def format_requirement_identifier(component_name: str, serial: int) -> str:
+        component_code = CatalogStore._component_code(component_name)
+        if not component_code:
+            component_code = "COMPONENT"
+        return f"R-{component_code}-{serial:03d}"
 
     def update_component_details(
         self,
@@ -344,9 +616,43 @@ class CatalogStore:
             raise RuntimeError("The component disappeared while updating its details.")
         return updated
 
-    def list_tree(self, product_id: str) -> list[Item]:
+    def update_requirement_details(
+        self,
+        item_id: str,
+        function_name: str | None,
+        allocated_to: str | None,
+        verification_method: str | None,
+        result: str | None,
+    ) -> Item:
+        item = self.get_item(item_id)
+        if item is None:
+            raise KeyError(item_id)
+        if item.kind != "requirement":
+            raise ValueError("Only requirements have requirement details.")
+        function_name = self._validate_function_name(function_name)
+        allocated_to = self._validate_requirement_text(allocated_to, "Allocated to")
+        verification_method = self._validate_requirement_text(
+            verification_method, "Verification methods"
+        )
+        result = self._validate_requirement_text(result, "Results")
+        with self._connection() as connection:
+            connection.execute(
+                "UPDATE items SET function_name = ?, allocated_to = ?, "
+                "verification_method = ?, result = ? WHERE id = ?",
+                (function_name, allocated_to, verification_method, result, item_id),
+            )
+        updated = self.get_item(item_id)
+        if updated is None:
+            raise RuntimeError("The requirement disappeared while updating its details.")
+        return updated
+
+    def list_tree(
+        self, product_id: str, *, components_only: bool = False
+    ) -> list[Item]:
         items = {
-            item.id: item for item in self.list_items(product_id=product_id)
+            item.id: item
+            for item in self.list_items(product_id=product_id)
+            if not components_only or item.kind == "component"
         }
         roots: list[Item] = []
         for item in items.values():
@@ -421,3 +727,35 @@ class CatalogStore:
             raise ValueError(
                 "Choose requirements, design, or code as the component focus."
             )
+
+    @staticmethod
+    def _validate_function_name(function_name: str | None) -> str | None:
+        if function_name is None:
+            return None
+        function_name = function_name.strip() or None
+        if function_name is not None and len(function_name) > MAX_FUNCTION_NAME_LENGTH:
+            raise ValueError(
+                f"Function names must be {MAX_FUNCTION_NAME_LENGTH} characters or fewer."
+            )
+        return function_name
+
+    @staticmethod
+    def _validate_requirement_text(value: str | None, field_name: str) -> str | None:
+        if value is None:
+            return None
+        value = value.strip() or None
+        if value is not None and len(value) > MAX_REQUIREMENT_TEXT_LENGTH:
+            raise ValueError(
+                f"{field_name} must be {MAX_REQUIREMENT_TEXT_LENGTH} characters or fewer."
+            )
+        return value
+
+    @staticmethod
+    def _component_code(value: str) -> str:
+        characters: list[str] = []
+        for character in value:
+            if character.isalnum():
+                characters.append(character.upper())
+            elif characters and characters[-1] != "-":
+                characters.append("-")
+        return "".join(characters).strip("-")

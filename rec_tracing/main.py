@@ -92,7 +92,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             name="product.html",
             context={
                 "product": product,
-                "tree": store.list_tree(product.id),
+                "tree": store.list_tree(product.id, components_only=True),
                 "components": [item for item in items if item.kind == "component"],
                 "error": error,
                 "open_create_item_dialog": open_create_item_dialog,
@@ -105,6 +105,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         item: Item,
         error: str | None = None,
         status_code: int = 200,
+        open_create_requirement_dialog: bool = False,
     ) -> HTMLResponse:
         product = store.get_product(item.product_id or "")
         if product is None:
@@ -117,6 +118,16 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             raise HTTPException(
                 status_code=500, detail="The Markdown document is missing."
             ) from exc
+        requirements_by_function: dict[str | None, list[tuple[Item, str]]] = {}
+        if item.kind == "component":
+            for requirement in store.list_component_requirements(item.id):
+                if requirement.requirement_identifier is None:
+                    raise RuntimeError(
+                        f"Requirement {requirement.id} is missing its identifier."
+                    )
+                requirements_by_function.setdefault(
+                    requirement.function_name, []
+                ).append((requirement, requirement.requirement_identifier))
         return templates.TemplateResponse(
             request=request,
             name="item.html",
@@ -126,6 +137,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 "document": document,
                 "rendered_markdown": markdown.render(document),
                 "error": error,
+                "requirements_by_function": requirements_by_function,
+                "open_create_requirement_dialog": open_create_requirement_dialog,
             },
             status_code=status_code,
         )
@@ -196,25 +209,61 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Product not found.")
         return RedirectResponse(url="/", status_code=303)
 
+    @app.post("/items/{item_id}/delete", response_class=HTMLResponse)
+    async def delete_requirement(request: Request, item_id: str) -> Response:
+        check_same_origin(request)
+        item = store.get_item(item_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="Requirement not found.")
+        if item.kind != "requirement":
+            raise HTTPException(
+                status_code=400, detail="Only requirements can be deleted this way."
+            )
+        if not store.delete_requirement(item_id):
+            raise HTTPException(status_code=404, detail="Requirement not found.")
+        return RedirectResponse(url=f"/items/{item.parent_id}", status_code=303)
+
     @app.post("/items", response_class=HTMLResponse)
     async def create_item(request: Request) -> Response:
         check_same_origin(request)
         form = await request.form()
         product_id = str(form.get("product_id", "")).strip()
+        kind = str(form.get("kind", ""))
+        parent_id = str(form.get("parent_id", "")).strip() or None
         product = store.get_product(product_id)
         if product is None:
             raise HTTPException(status_code=400, detail="Choose a valid product.")
         try:
             item = store.create_item(
                 title=str(form.get("title", "")),
-                kind=str(form.get("kind", "")),
-                parent_id=str(form.get("parent_id", "")).strip() or None,
+                kind=kind,
+                parent_id=parent_id,
                 short_name=str(form.get("short_name", "")).strip() or None,
                 subtype=str(form.get("subtype", "")).strip() or "software",
                 focus=str(form.get("focus", "")).strip() or "requirements",
                 product_id=product_id,
+                function_name=str(form.get("function_name", "")).strip() or None,
+                allocated_to=str(form.get("allocated_to", "")).strip() or None,
+                verification_method=(
+                    str(form.get("verification_method", "")).strip() or None
+                ),
+                result=str(form.get("result", "")).strip() or None,
             )
         except ValueError as exc:
+            if kind == "requirement" and parent_id is not None:
+                parent = store.get_item(parent_id)
+                if (
+                    parent is not None
+                    and parent.kind == "component"
+                    and parent.product_id == product_id
+                ):
+                    return render_item(
+                        request,
+                        parent,
+                        error=str(exc),
+                        status_code=400,
+                        open_create_requirement_dialog=True,
+                    )
             return render_product(
                 request,
                 product,
@@ -256,6 +305,29 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                     or item.focus
                     or "requirements"
                 ),
+            )
+        except ValueError as exc:
+            return render_item(request, item, error=str(exc), status_code=400)
+        return RedirectResponse(url=f"/items/{item.id}", status_code=303)
+
+    @app.post("/items/{item_id}/requirement-details", response_class=HTMLResponse)
+    async def update_requirement_details(request: Request, item_id: str) -> Response:
+        check_same_origin(request)
+        item = store.get_item(item_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="Item not found.")
+        if item.kind != "requirement":
+            raise HTTPException(
+                status_code=400, detail="Only requirements can be assigned a function."
+            )
+        form = await request.form()
+        try:
+            store.update_requirement_details(
+                item_id,
+                str(form.get("function_name", "")).strip() or None,
+                str(form.get("allocated_to", "")).strip() or None,
+                str(form.get("verification_method", "")).strip() or None,
+                str(form.get("result", "")).strip() or None,
             )
         except ValueError as exc:
             return render_item(request, item, error=str(exc), status_code=400)

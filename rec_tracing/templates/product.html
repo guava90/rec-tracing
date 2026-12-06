@@ -13,7 +13,7 @@
   <h1>{{ product.name }}</h1>
   <div class="layout">
     <section class="panel" aria-labelledby="tree-heading">
-      <h2 id="tree-heading">Components and requirements</h2>
+      <h2 id="tree-heading">Components</h2>
       {% if tree %}
         <ul class="tree">
           {% for item in tree recursive %}
@@ -68,6 +68,23 @@
         <option value="component">Component</option>
         <option value="requirement">Requirement</option>
       </select>
+
+      <label for="function_name">Function (for requirements)</label>
+      <input id="function_name" name="function_name" maxlength="100"
+             placeholder="e.g. Authentication">
+
+      <p class="muted">
+        Requirements with the same function are grouped together on their component page.
+      </p>
+
+      <label for="allocated_to">Allocated to (for requirements)</label>
+      <input id="allocated_to" name="allocated_to" maxlength="500">
+
+      <label for="verification_method">Verification method (for requirements)</label>
+      <input id="verification_method" name="verification_method" maxlength="500">
+
+      <label for="result">Result (for requirements)</label>
+      <input id="result" name="result" maxlength="500">
 
       <label for="short_name">Short name (optional)</label>
       <input id="short_name" name="short_name" maxlength="32" placeholder="e.g. API">

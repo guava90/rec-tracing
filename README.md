@@ -35,13 +35,24 @@ SQLite catalog and one Markdown file per component or requirement. Set
 preserve the catalog and its documents.
 
 The first page lists products. Select a product to view and manage its component
-tree or rename it; components and requirements are kept within that product.
-Requirements must be children of components, and components can be nested
-beneath other components. Components have an optional short name, a subtype
-(software or documentation), and a primary focus (requirements, design, or
-code). These details can be changed from the component page. Each item has a
-Markdown document that can be edited in the browser. Existing components from
-earlier versions are grouped under an "Imported components" product.
+tree or rename it; requirements are shown in tables on their parent component
+pages and are not included in the component tree. Components and requirements
+are kept within that product. Requirements must be children of components, and
+components can be nested beneath other components. Components have an optional
+short name, a subtype (software or documentation), and a primary focus
+(requirements, design, or code). These details can be changed from the component
+page. Each item has a Markdown document that can be edited in the browser.
+Existing components from earlier versions are grouped under an "Imported
+components" product.
+Component pages list requirements assigned directly to that component in tables
+grouped by their optional function name. Requirements under nested components
+are shown on those components' pages. Requirement rows include an ID and short
+text, allocation, verification method, and result. These fields can be set when
+creating a requirement or updated from its requirement page. Requirement IDs
+use `R-<component short name>-<serial>` (for example `R-API-001`), with the
+component title used when it has no short name. Serials are numbered per
+component, and the generated ID remains stable if the component short name
+changes later.
 
 ## Tests
 

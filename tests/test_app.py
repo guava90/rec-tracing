@@ -96,6 +96,43 @@ def test_product_page_uses_a_create_item_dialog(tmp_path):
     assert '"[data-create-item-dialog]"' in script.text
 
 
+def test_component_page_has_create_requirement_dialog(tmp_path):
+    with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
+        product_url = create_product(client)
+        product_id = product_url.rsplit("/", 1)[-1]
+        component_response = client.post(
+            "/items",
+            data={
+                "title": "Platform",
+                "kind": "component",
+                "product_id": product_id,
+            },
+            follow_redirects=False,
+        )
+        component_url = component_response.headers["location"]
+        component_id = component_url.rsplit("/", 1)[-1]
+        page = client.get(component_url)
+        script = client.get("/static/products.js")
+        invalid_response = client.post(
+            "/items",
+            data={
+                "title": "",
+                "kind": "requirement",
+                "product_id": product_id,
+                "parent_id": component_id,
+            },
+        )
+
+    assert 'data-open-create-requirement' in page.text
+    assert "Create req" in page.text
+    assert 'data-create-requirement-dialog' in page.text
+    assert f'name="parent_id" value="{component_id}"' in page.text
+    assert 'name="kind" value="requirement"' in page.text
+    assert 'data-open-on-load="true"' in invalid_response.text
+    assert "Enter a title." in invalid_response.text
+    assert '"[data-create-requirement-dialog]"' in script.text
+
+
 def test_component_tree_branches_render_as_collapsible_rows(tmp_path):
     with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
         product_url = create_product(client)
@@ -110,12 +147,25 @@ def test_component_tree_branches_render_as_collapsible_rows(tmp_path):
             follow_redirects=False,
         )
         component_id = component_response.headers["location"].rsplit("/", 1)[-1]
+        nested_component_response = client.post(
+            "/items",
+            data={
+                "title": "Drive",
+                "kind": "component",
+                "parent_id": component_id,
+                "product_id": product_id,
+            },
+            follow_redirects=False,
+        )
+        nested_component_id = nested_component_response.headers["location"].rsplit(
+            "/", 1
+        )[-1]
         client.post(
             "/items",
             data={
                 "title": "Startup requirement",
                 "kind": "requirement",
-                "parent_id": component_id,
+                "parent_id": nested_component_id,
                 "product_id": product_id,
             },
             follow_redirects=False,
@@ -128,6 +178,9 @@ def test_component_tree_branches_render_as_collapsible_rows(tmp_path):
     assert f'aria-controls="tree-children-{component_id}"' in page.text
     assert 'data-tree-toggle' in page.text
     assert 'class="tree-children" id="tree-children-' in page.text
+    assert "Drive" in page.text
+    assert "Startup requirement" not in page.text
+    assert "Components and requirements" not in page.text
     assert 'children.hidden = expanded' in script.text
     assert ".tree-toggle::before" in styles.text
     assert '.tree-toggle[aria-expanded="true"]::before' in styles.text
@@ -171,6 +224,175 @@ def test_component_metadata_can_be_created_and_updated(tmp_path):
         page = client.get(component_url)
         assert "ARCH" in page.text
         assert "software component · focus: code" in page.text
+
+
+def test_component_page_groups_only_direct_requirements_by_function(tmp_path):
+    with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
+        product_url = create_product(client)
+        product_id = product_url.rsplit("/", 1)[-1]
+        root_response = client.post(
+            "/items",
+            data={
+                "title": "Platform",
+                "kind": "component",
+                "short_name": "PLAT",
+                "product_id": product_id,
+            },
+            follow_redirects=False,
+        )
+        root_url = root_response.headers["location"]
+        root_id = root_url.rsplit("/", 1)[-1]
+        nested_response = client.post(
+            "/items",
+            data={
+                "title": "Identity",
+                "kind": "component",
+                "short_name": "ID",
+                "parent_id": root_id,
+                "product_id": product_id,
+            },
+            follow_redirects=False,
+        )
+        nested_id = nested_response.headers["location"].rsplit("/", 1)[-1]
+        nested_url = nested_response.headers["location"]
+        nested_requirement_response = client.post(
+            "/items",
+            data={
+                "title": "Authenticate user",
+                "kind": "requirement",
+                "parent_id": nested_id,
+                "product_id": product_id,
+                "function_name": "Authentication",
+            },
+            follow_redirects=False,
+        )
+        nested_requirement_url = nested_requirement_response.headers["location"]
+        direct_requirement_response = client.post(
+            "/items",
+            data={
+                "title": "Expire session",
+                "kind": "requirement",
+                "parent_id": root_id,
+                "product_id": product_id,
+                "function_name": "Authentication",
+            },
+            follow_redirects=False,
+        )
+        unassigned_response = client.post(
+            "/items",
+            data={
+                "title": "Display help",
+                "kind": "requirement",
+                "parent_id": root_id,
+                "product_id": product_id,
+            },
+            follow_redirects=False,
+        )
+        component_page = client.get(root_url)
+        nested_component_page = client.get(nested_url)
+        requirement_page = client.get(nested_requirement_url)
+        update_response = client.post(
+            f"{nested_requirement_url}/requirement-details",
+            data={
+                "function_name": "Identity",
+                "allocated_to": "QA team",
+                "verification_method": "Automated integration test",
+                "result": "Pass",
+            },
+            follow_redirects=False,
+        )
+        updated_component_page = client.get(nested_url)
+        invalid_function_response = client.post(
+            f"{nested_requirement_url}/requirement-details",
+            data={"function_name": "f" * 101},
+        )
+
+    assert "<h3>Authentication</h3>" in component_page.text
+    assert "Authenticate user" not in component_page.text
+    assert (
+        "Only requirements assigned directly to this component are listed."
+        not in component_page.text
+    )
+    assert "Expire session" in component_page.text
+    assert "Display help" in component_page.text
+    assert "Unassigned" in component_page.text
+    assert 'class="requirements-table"' in component_page.text
+    assert "<th scope=\"col\">Id</th>" in component_page.text
+    assert "<th scope=\"col\">Short text</th>" in component_page.text
+    assert "<th scope=\"col\">Allocated to</th>" in component_page.text
+    assert "<th scope=\"col\">Verification method</th>" in component_page.text
+    assert "<th scope=\"col\">Result</th>" in component_page.text
+    assert "R-PLAT-001" in component_page.text
+    assert "R-PLAT-002" in component_page.text
+    assert "<h3>Authentication</h3>" in nested_component_page.text
+    assert "Authenticate user" in nested_component_page.text
+    assert "R-ID-001" in nested_component_page.text
+    assert "name=\"function_name\"" in requirement_page.text
+    assert "value=\"Authentication\"" in requirement_page.text
+    assert update_response.status_code == 303
+    assert update_response.headers["location"] == nested_requirement_url
+    assert "<h3>Identity</h3>" in updated_component_page.text
+    assert "Authenticate user" in updated_component_page.text
+    assert "QA team" in updated_component_page.text
+    assert "Automated integration test" in updated_component_page.text
+    assert "Pass" in updated_component_page.text
+    assert invalid_function_response.status_code == 400
+    assert (
+        "Function names must be 100 characters or fewer."
+        in invalid_function_response.text
+    )
+    assert direct_requirement_response.status_code == 303
+    assert unassigned_response.status_code == 303
+
+
+def test_requirement_table_delete_button_confirms_and_deletes_requirement(tmp_path):
+    with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
+        product_url = create_product(client)
+        product_id = product_url.rsplit("/", 1)[-1]
+        component_response = client.post(
+            "/items",
+            data={
+                "title": "Platform",
+                "kind": "component",
+                "short_name": "PLAT",
+                "product_id": product_id,
+            },
+            follow_redirects=False,
+        )
+        component_url = component_response.headers["location"]
+        component_id = component_url.rsplit("/", 1)[-1]
+        requirement_response = client.post(
+            "/items",
+            data={
+                "title": "Authenticate user",
+                "kind": "requirement",
+                "parent_id": component_id,
+                "product_id": product_id,
+            },
+            follow_redirects=False,
+        )
+        requirement_url = requirement_response.headers["location"]
+        requirement_id = requirement_url.rsplit("/", 1)[-1]
+        component_page = client.get(component_url)
+        script = client.get("/static/products.js")
+        deletion_response = client.post(
+            f"{requirement_url}/delete",
+            follow_redirects=False,
+        )
+        updated_component_page = client.get(component_url)
+        deleted_requirement_page = client.get(requirement_url)
+
+    assert f'data-delete-url="/items/{requirement_id}/delete"' in component_page.text
+    assert "data-delete-requirement-dialog" in component_page.text
+    assert "data-cancel-delete-requirement" in component_page.text
+    assert "This cannot be undone." in component_page.text
+    assert 'data-open-delete-requirement' in component_page.text
+    assert "[data-delete-requirement-dialog]" in script.text
+    assert deletion_response.status_code == 303
+    assert deletion_response.headers["location"] == component_url
+    assert updated_component_page.status_code == 200
+    assert "Authenticate user" not in updated_component_page.text
+    assert deleted_requirement_page.status_code == 404
 
 
 def test_cross_origin_form_submission_is_rejected(tmp_path):

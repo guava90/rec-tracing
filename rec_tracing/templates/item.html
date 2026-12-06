@@ -2,6 +2,14 @@
 
 {% block title %}{{ item.title }} · Requirement Tracing{% endblock %}
 
+{% block header_actions %}
+  {% if item.kind == "component" %}
+    <button class="header-action" type="button" data-open-create-requirement>
+      Create req
+    </button>
+  {% endif %}
+{% endblock %}
+
 {% block content %}
   <p><a href="/products/{{ product.id }}">← {{ product.name }} components</a></p>
   <div class="item-heading">
@@ -43,6 +51,141 @@
         <button type="submit">Save component details</button>
       </form>
     </section>
+
+    <section class="panel" aria-labelledby="requirements-heading">
+      <h2 id="requirements-heading">Requirements under this component</h2>
+      {% if requirements_by_function %}
+        {% for function_name, requirements in requirements_by_function.items() %}
+          <section class="function-group">
+            <h3>{{ function_name or "Unassigned" }}</h3>
+            <div class="table-scroll">
+              <table class="requirements-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Id</th>
+                    <th scope="col">Short text</th>
+                    <th scope="col">Allocated to</th>
+                    <th scope="col">Verification method</th>
+                    <th scope="col">Result</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for requirement, requirement_id in requirements %}
+                    <tr>
+                      <th scope="row">
+                        <a href="/items/{{ requirement.id }}">
+                          <code>{{ requirement_id }}</code>
+                        </a>
+                      </th>
+                      <td>{{ requirement.title }}</td>
+                      <td>{{ requirement.allocated_to or "—" }}</td>
+                      <td>{{ requirement.verification_method or "—" }}</td>
+                      <td>{{ requirement.result or "—" }}</td>
+                      <td class="requirement-actions">
+                        <button class="icon-button button-danger" type="button"
+                                aria-label="Delete requirement {{ requirement_id }}"
+                                title="Delete requirement"
+                                data-open-delete-requirement
+                                data-delete-url="/items/{{ requirement.id }}/delete"
+                                data-requirement-id="{{ requirement_id }}"
+                                data-requirement-title="{{ requirement.title }}">
+                          <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false">
+                            <path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"></path>
+                          </svg>
+                        </button>
+                      </td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        {% endfor %}
+      {% else %}
+        <p class="muted">No requirements are assigned under this component.</p>
+      {% endif %}
+    </section>
+
+    <dialog class="create-dialog" aria-labelledby="delete-requirement-heading"
+            data-delete-requirement-dialog
+            data-open-on-load="false">
+      <h2 id="delete-requirement-heading">Delete requirement?</h2>
+      <p>
+        Delete <strong data-delete-requirement-id></strong>
+        (<span data-delete-requirement-title></span>) and its Markdown document?
+        This cannot be undone.
+      </p>
+      <form method="post" action="">
+        <div class="dialog-actions">
+          <button class="button-secondary" type="button" data-cancel-delete-requirement>
+            Cancel
+          </button>
+          <button class="button-danger" type="submit">Delete requirement</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="create-dialog" aria-labelledby="create-requirement-heading"
+            data-create-requirement-dialog
+            data-open-on-load="{{ 'true' if open_create_requirement_dialog else 'false' }}">
+      <h2 id="create-requirement-heading">Create requirement</h2>
+      <form method="post" action="/items">
+        <input type="hidden" name="product_id" value="{{ product.id }}">
+        <input type="hidden" name="parent_id" value="{{ item.id }}">
+        <input type="hidden" name="kind" value="requirement">
+
+        <label for="requirement-title">Short text</label>
+        <input id="requirement-title" name="title" maxlength="200" required autofocus>
+
+        <label for="requirement-function">Function</label>
+        <input id="requirement-function" name="function_name" maxlength="100"
+               placeholder="e.g. Authentication">
+
+        <label for="requirement-allocated-to">Allocated to</label>
+        <input id="requirement-allocated-to" name="allocated_to" maxlength="500">
+
+        <label for="requirement-verification-method">Verification method</label>
+        <input id="requirement-verification-method" name="verification_method"
+               maxlength="500">
+
+        <label for="requirement-result">Result</label>
+        <input id="requirement-result" name="result" maxlength="500">
+
+        <div class="dialog-actions">
+          <button class="button-secondary" type="button" data-cancel-create-requirement>
+            Cancel
+          </button>
+          <button type="submit">Create requirement</button>
+        </div>
+      </form>
+    </dialog>
+  {% else %}
+    <section class="panel" aria-labelledby="function-heading">
+      <h2 id="function-heading">Requirement details</h2>
+      <p class="muted">
+        Set the function and traceability fields shown in the parent component's requirements table.
+      </p>
+      <form method="post" action="/items/{{ item.id }}/requirement-details">
+        <label for="function_name">Function name</label>
+        <input id="function_name" name="function_name" maxlength="100"
+               value="{{ item.function_name or '' }}" placeholder="e.g. Authentication">
+
+        <label for="allocated_to">Allocated to</label>
+        <input id="allocated_to" name="allocated_to" maxlength="500"
+               value="{{ item.allocated_to or '' }}">
+
+        <label for="verification_method">Verification method</label>
+        <input id="verification_method" name="verification_method" maxlength="500"
+               value="{{ item.verification_method or '' }}">
+
+        <label for="result">Result</label>
+        <input id="result" name="result" maxlength="500"
+               value="{{ item.result or '' }}">
+
+        <button type="submit">Save requirement details</button>
+      </form>
+    </section>
   {% endif %}
 
   <section class="panel document-preview" aria-labelledby="document-heading">
@@ -62,4 +205,11 @@
       <button type="submit">Save documentation</button>
     </form>
   </section>
+{% endblock %}
+
+{% block scripts %}
+  {% if item.kind == "component" %}
+    <script src="{{ url_for('static', path='/products.js') }}?v={{ asset_version }}" defer>
+    </script>
+  {% endif %}
 {% endblock %}

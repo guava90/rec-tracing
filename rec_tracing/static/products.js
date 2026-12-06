@@ -42,6 +42,11 @@ setupDialog(
   "[data-cancel-create-item]",
 );
 setupDialog(
+  "[data-create-requirement-dialog]",
+  "[data-open-create-requirement]",
+  "[data-cancel-create-requirement]",
+);
+setupDialog(
   "[data-rename-product-dialog]",
   "[data-open-rename-product]",
   "[data-cancel-rename-product]",
@@ -60,6 +65,18 @@ setupDialog(
     dialog.querySelector("form").action = source.dataset.deleteUrl;
     dialog.querySelector("[data-delete-product-name]").textContent =
       source.dataset.productName;
+  },
+);
+setupDialog(
+  "[data-delete-requirement-dialog]",
+  "[data-open-delete-requirement]",
+  "[data-cancel-delete-requirement]",
+  (dialog, source) => {
+    dialog.querySelector("form").action = source.dataset.deleteUrl;
+    dialog.querySelector("[data-delete-requirement-id]").textContent =
+      source.dataset.requirementId;
+    dialog.querySelector("[data-delete-requirement-title]").textContent =
+      source.dataset.requirementTitle;
   },
 );
 

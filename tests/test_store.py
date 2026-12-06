@@ -67,8 +67,14 @@ def test_legacy_components_receive_metadata_defaults(tmp_path):
     assert item.short_name is None
     assert item.subtype == "software"
     assert item.focus == "requirements"
+    assert item.function_name is None
     assert requirement is not None
     assert requirement.product_id == item.product_id
+    assert requirement.requirement_serial == 1
+    assert requirement.requirement_identifier == "R-LEGACY-001"
+    assert requirement.allocated_to is None
+    assert requirement.verification_method is None
+    assert requirement.result is None
     assert store.list_products()[0].name == "Imported components"
 
 
@@ -89,6 +95,141 @@ def test_component_tree_and_markdown_persist(tmp_path):
     assert tree[0].children[0].title == "Fast startup"
     assert tree[0].children[0].subtype is None
     assert reopened.read_markdown(requirement.id) == "# Startup\n\nLoads quickly."
+
+
+def test_component_lists_only_direct_requirements_by_function(tmp_path):
+    store = CatalogStore(tmp_path)
+    store.initialize()
+    product = store.create_product("Product")
+    component = create_component(store, "Platform", product.id)
+    nested_component = store.create_item(
+        "Identity",
+        "component",
+        parent_id=component.id,
+        product_id=product.id,
+    )
+    authentication_requirement = store.create_item(
+        "Sign in",
+        "requirement",
+        parent_id=nested_component.id,
+        product_id=product.id,
+        function_name=" Authentication ",
+        allocated_to=" QA ",
+        verification_method=" integration test ",
+        result=" pass ",
+    )
+    storage_requirement = store.create_item(
+        "Persist profile",
+        "requirement",
+        parent_id=component.id,
+        product_id=product.id,
+        function_name="Storage",
+    )
+    unassigned_requirement = store.create_item(
+        "Show help",
+        "requirement",
+        parent_id=component.id,
+        product_id=product.id,
+    )
+
+    requirements = store.list_component_requirements(component.id)
+    nested_requirements = store.list_component_requirements(nested_component.id)
+
+    assert [requirement.id for requirement in requirements] == [
+        storage_requirement.id,
+        unassigned_requirement.id,
+    ]
+    assert [requirement.function_name for requirement in requirements] == [
+        "Storage",
+        None,
+    ]
+    assert [requirement.requirement_identifier for requirement in requirements] == [
+        "R-PLATFORM-001",
+        "R-PLATFORM-002",
+    ]
+    assert [requirement.id for requirement in nested_requirements] == [
+        authentication_requirement.id
+    ]
+    assert nested_requirements[0].requirement_identifier == "R-IDENTITY-001"
+    assert authentication_requirement.allocated_to == "QA"
+    assert authentication_requirement.verification_method == "integration test"
+    assert authentication_requirement.result == "pass"
+
+
+def test_requirement_details_can_be_changed_or_cleared(tmp_path):
+    store = CatalogStore(tmp_path)
+    store.initialize()
+    component = create_component(store, "Engine")
+    requirement = store.create_item("Fast startup", "requirement", component.id)
+
+    updated = store.update_requirement_details(
+        requirement.id,
+        "Startup",
+        "Engineering",
+        "Manual review",
+        "Pending",
+    )
+    cleared = store.update_requirement_details(requirement.id, " ", " ", " ", " ")
+
+    assert updated.function_name == "Startup"
+    assert updated.allocated_to == "Engineering"
+    assert updated.verification_method == "Manual review"
+    assert updated.result == "Pending"
+    assert cleared.function_name is None
+    assert cleared.allocated_to is None
+    assert cleared.verification_method is None
+    assert cleared.result is None
+    with pytest.raises(
+        ValueError, match="Function names must be 100 characters or fewer"
+    ):
+        store.update_requirement_details(requirement.id, "f" * 101, None, None, None)
+
+
+def test_requirement_identifier_uses_component_short_name_and_remains_stable(tmp_path):
+    store = CatalogStore(tmp_path)
+    store.initialize()
+    product = store.create_product("Product")
+    component = store.create_item(
+        "Application Programming Interface",
+        "component",
+        product_id=product.id,
+        short_name="API",
+    )
+    requirement = store.create_item("Request routing", "requirement", component.id)
+
+    updated_component = store.update_component_details(
+        component.id, "SERVICE", "software", "code"
+    )
+    saved_requirement = store.get_item(requirement.id)
+
+    assert updated_component.short_name == "SERVICE"
+    assert saved_requirement is not None
+    assert saved_requirement.requirement_serial == 1
+    assert saved_requirement.requirement_identifier == "R-API-001"
+
+
+def test_deleting_requirement_removes_document_without_reusing_its_serial(tmp_path):
+    store = CatalogStore(tmp_path)
+    store.initialize()
+    product = store.create_product("Product")
+    component = store.create_item(
+        "Application",
+        "component",
+        product_id=product.id,
+        short_name="APP",
+    )
+    requirement = store.create_item("First requirement", "requirement", component.id)
+    store.save_markdown(requirement.id, "Requirement details")
+
+    assert store.delete_requirement(requirement.id)
+    next_requirement = store.create_item(
+        "Next requirement", "requirement", component.id
+    )
+
+    assert store.get_item(requirement.id) is None
+    assert not (store.documents_dir / f"{requirement.id}.md").exists()
+    assert next_requirement.requirement_identifier == "R-APP-002"
+    assert not store.delete_requirement(requirement.id)
 
 
 def test_requirement_cannot_be_a_parent(tmp_path):
