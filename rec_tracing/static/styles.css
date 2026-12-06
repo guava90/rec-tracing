@@ -70,6 +70,12 @@ body.modal-open > .page > :not(dialog) {
   margin-top: 0;
 }
 
+.products-panel > h2 {
+  margin-bottom: 1rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid #d5dce5;
+}
+
 .tree,
 .tree ul {
   padding-left: 1.25rem;
@@ -89,6 +95,12 @@ body.modal-open > .page > :not(dialog) {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.3rem;
+}
+
+.product-row:nth-child(odd) {
+  background: #f0f3f7;
 }
 
 .product-row a {
