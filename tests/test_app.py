@@ -179,6 +179,44 @@ def test_component_page_has_create_requirement_dialog(tmp_path):
     assert 'data-create-child-dialog' in invalid_response.text
 
 
+def test_component_navigation_tree_expands_active_path_and_highlights_current(
+    tmp_path,
+):
+    with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
+        product_url = create_product(client)
+        product_id = product_url.rsplit("/", 1)[-1]
+
+        def create_component(title, short_name, parent_id=""):
+            response = client.post(
+                "/items",
+                data={
+                    "title": title,
+                    "kind": "component",
+                    "short_name": short_name,
+                    "parent_id": parent_id,
+                    "product_id": product_id,
+                },
+                follow_redirects=False,
+            )
+            assert response.status_code == 303
+            return response.headers["location"].rsplit("/", 1)[-1]
+
+        root_id = create_component("Design", "DESIGN")
+        container_id = create_component("Container", "CONTAINER", root_id)
+        active_id = create_component("Implementation", "IMPL", container_id)
+        page = client.get(f"/items/{active_id}")
+
+    assert page.status_code == 200
+    assert '<aside class="component-navigation panel"' in page.text
+    assert f'href="/items/{active_id}"' in page.text
+    assert re.search(
+        rf'<a class="navigation-link is-current"\s+href="/items/{re.escape(active_id)}"'
+        r'\s+title="Implementation"\s+aria-current="page">\s*IMPL\s*</a>',
+        page.text,
+    )
+    assert page.text.count("<details open>") >= 3
+
+
 def test_product_page_lists_top_level_and_nested_components_separately(tmp_path):
     with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
         product_url = create_product(client)
@@ -1034,7 +1072,8 @@ def test_product_creation_dialog_is_in_the_page_banner(tmp_path):
     assert 'dialog.addEventListener("close"' in script.text
     assert styles.status_code == 200
     assert "rgb(23 43 77 / 40%)" in styles.text
-    assert "body.modal-open > .page > :not(dialog)" in styles.text
+    assert "body.modal-open > .page > .component-navigation" in styles.text
+    assert "body.modal-open > .page > .page-content > :not(dialog)" in styles.text
     assert "filter: blur(5px)" in styles.text
 
 
@@ -1094,11 +1133,13 @@ def test_products_are_listed_before_scoped_component_trees(tmp_path):
             follow_redirects=False,
         )
         assert response.status_code == 303
+        component_url = response.headers["location"]
 
         landing_page = client.get("/")
         assert "First product" in landing_page.text
         assert "Second product" in landing_page.text
-        assert "Visible component" not in landing_page.text
+        assert f'href="{component_url}"' in landing_page.text
+        assert 'title="Visible component"' in landing_page.text
 
         first_page = client.get(first_product_url)
         second_page = client.get(second_product_url)

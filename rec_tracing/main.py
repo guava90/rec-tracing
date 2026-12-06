@@ -54,6 +54,62 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         name="static",
     )
 
+    def navigation_context(
+        active_product_id: str | None = None,
+        active_item: Item | None = None,
+    ) -> dict[str, object]:
+        products = store.list_products()
+        components_by_product = {
+            product.id: [
+                item
+                for item in store.list_items(product_id=product.id)
+                if item.kind == "component"
+            ]
+            for product in products
+        }
+        component_parent_ids = {
+            item.parent_id
+            for components in components_by_product.values()
+            for item in components
+            if item.parent_id is not None
+        }
+        active_component_id = None
+        if active_item is not None:
+            active_product_id = active_item.product_id
+            active_component_id = (
+                active_item.id
+                if active_item.kind == "component"
+                else active_item.parent_id
+            )
+        open_component_ids: set[str] = set()
+        if active_product_id is not None and active_component_id is not None:
+            components_by_id = {
+                item.id: item
+                for item in components_by_product.get(active_product_id, [])
+            }
+            component_id: str | None = active_component_id
+            while component_id is not None and component_id in components_by_id:
+                open_component_ids.add(component_id)
+                component_id = components_by_id[component_id].parent_id
+        visible_products = (
+            [product for product in products if product.id == active_product_id]
+            if active_product_id is not None
+            else products
+        )
+        return {
+            "navigation_products": [
+                {
+                    "product": product,
+                    "components": components_by_product[product.id],
+                }
+                for product in visible_products
+            ],
+            "active_product_id": active_product_id,
+            "active_component_id": active_component_id,
+            "component_parent_ids": component_parent_ids,
+            "open_component_ids": open_component_ids,
+        }
+
     def render_index(
         request: Request,
         error: str | None = None,
@@ -71,6 +127,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             request=request,
             name="index.html",
             context={
+                **navigation_context(),
                 "products": store.list_products(),
                 "error": error,
                 "open_create_dialog": open_create_dialog,
@@ -115,6 +172,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             request=request,
             name="product.html",
             context={
+                **navigation_context(product.id),
                 "product": product,
                 "top_level_components": [
                     item
@@ -217,6 +275,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             request=request,
             name="item.html",
             context={
+                **navigation_context(product.id, item),
                 "item": item,
                 "product": product,
                 "document": document,

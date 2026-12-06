@@ -1,0 +1,81 @@
+{% macro render_components(components, parent_id, active_component_id, component_parent_ids, open_component_ids) %}
+  {% set children = components|selectattr("parent_id", "equalto", parent_id)|list %}
+  {% if children %}
+    <ul class="navigation-tree">
+      {% for component in children %}
+        {% set is_current = component.id == active_component_id %}
+        <li>
+          {% if component.id in component_parent_ids %}
+            <details {% if component.id in open_component_ids %}open{% endif %}>
+              <summary>
+                <a class="navigation-link{% if is_current %} is-current{% endif %}"
+                   href="/items/{{ component.id }}"
+                   title="{{ component.title }}"
+                   {% if is_current %}aria-current="page"{% endif %}>
+                  {{ component.short_name or component.title }}
+                </a>
+              </summary>
+              {{
+                render_components(
+                  components,
+                  component.id,
+                  active_component_id,
+                  component_parent_ids,
+                  open_component_ids
+                )
+              }}
+            </details>
+          {% else %}
+            <a class="navigation-link{% if is_current %} is-current{% endif %}"
+               href="/items/{{ component.id }}"
+               title="{{ component.title }}"
+               {% if is_current %}aria-current="page"{% endif %}>
+              {{ component.short_name or component.title }}
+            </a>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+{% endmacro %}
+
+<nav aria-label="Product and component tree">
+  {% if navigation_products %}
+    <ul class="navigation-tree navigation-products">
+      {% for entry in navigation_products %}
+        {% set product = entry.product %}
+        {% set components = entry.components %}
+        <li>
+          {% if components %}
+            <details {% if product.id == active_product_id %}open{% endif %}>
+              <summary>
+                <a class="navigation-link{% if product.id == active_product_id and not active_component_id %} is-current{% endif %}"
+                   href="/products/{{ product.id }}"
+                   {% if product.id == active_product_id and not active_component_id %}aria-current="page"{% endif %}>
+                  {{ product.name }}
+                </a>
+              </summary>
+              {{
+                render_components(
+                  components,
+                  none,
+                  active_component_id,
+                  component_parent_ids,
+                  open_component_ids
+                )
+              }}
+            </details>
+          {% else %}
+            <a class="navigation-link{% if product.id == active_product_id %} is-current{% endif %}"
+               href="/products/{{ product.id }}"
+               {% if product.id == active_product_id %}aria-current="page"{% endif %}>
+              {{ product.name }}
+            </a>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="muted">No products yet.</p>
+  {% endif %}
+</nav>

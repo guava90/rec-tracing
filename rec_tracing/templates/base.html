@@ -13,7 +13,13 @@
       {% block header_actions %}{% endblock %}
     </header>
     <main class="page">
-      {% block content %}{% endblock %}
+      <aside class="component-navigation panel" aria-labelledby="component-navigation-heading">
+        <h2 id="component-navigation-heading">Components</h2>
+        {% include "navigation.html" %}
+      </aside>
+      <div class="page-content">
+        {% block content %}{% endblock %}
+      </div>
     </main>
     {% block scripts %}{% endblock %}
   </body>

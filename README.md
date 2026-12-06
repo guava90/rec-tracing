@@ -39,6 +39,9 @@ fit alongside the product name and actions. Use Edit to change a product's name
 or description. Select a product to view its full description, top-level
 components and documents, and a separate table of their one-level-down
 subcomponents. Component rows show the short name, title, and primary focus.
+The left navigation pane shows a collapsible component tree: all products on
+the product list and the selected product's tree on its pages. The current
+component is highlighted, and its path is expanded when opened.
 Deleting a component also deletes
 its nested components, requirements, and Markdown documents after confirmation.
 Requirements are shown in tables on their parent component pages. Components

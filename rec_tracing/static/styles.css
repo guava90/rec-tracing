@@ -41,14 +41,89 @@ a {
 }
 
 .page {
-  max-width: 72rem;
+  display: grid;
+  grid-template-columns: minmax(13rem, 16rem) minmax(0, 1fr);
+  align-items: start;
+  gap: 1.25rem;
+  max-width: 96rem;
   margin: 2rem auto;
   padding: 0 1.25rem;
 }
 
 body.modal-open > .site-header,
-body.modal-open > .page > :not(dialog) {
+body.modal-open > .page > .component-navigation,
+body.modal-open > .page > .page-content > :not(dialog) {
   filter: blur(5px);
+}
+
+.page-content {
+  min-width: 0;
+}
+
+.component-navigation {
+  position: sticky;
+  top: 1rem;
+  max-height: calc(100vh - 2rem);
+  margin-bottom: 0;
+  padding: 1rem 0.8rem;
+  overflow-y: auto;
+}
+
+.component-navigation h2 {
+  margin: 0 0 0.7rem;
+  font-size: 1.05rem;
+}
+
+.navigation-tree {
+  margin: 0;
+  padding-left: 0.9rem;
+  list-style: none;
+}
+
+.navigation-products {
+  padding-left: 0;
+}
+
+.navigation-tree li {
+  margin: 0.1rem 0;
+}
+
+.navigation-tree summary {
+  cursor: pointer;
+  list-style-type: disclosure-closed;
+}
+
+.navigation-tree details[open] > summary {
+  list-style-type: disclosure-open;
+}
+
+.navigation-tree summary::marker {
+  color: #354255;
+  font-size: 0.8rem;
+}
+
+.navigation-tree summary > .navigation-link {
+  display: inline-block;
+}
+
+.navigation-link {
+  display: block;
+  padding: 0.22rem 0.35rem;
+  border-radius: 0.25rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.navigation-link:hover {
+  background: #f0f3f7;
+  text-decoration: underline;
+}
+
+.navigation-link.is-current {
+  color: #172b4d;
+  background: #e8eef8;
+  font-weight: 600;
 }
 
 .layout {
@@ -374,6 +449,15 @@ button:hover {
 }
 
 @media (max-width: 48rem) {
+  .page {
+    grid-template-columns: 1fr;
+  }
+
+  .component-navigation {
+    position: static;
+    max-height: 15rem;
+  }
+
   .layout {
     grid-template-columns: 1fr;
   }
