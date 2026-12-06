@@ -16,12 +16,24 @@
         {% for product in products %}
         <li class="product-row">
           <a href="/products/{{ product.id }}">{{ product.name }}</a>
-          <button class="button-secondary" type="button"
-                  data-open-rename-product
-                  data-rename-url="/products/{{ product.id }}/rename"
-                  data-product-name="{{ product.name }}">
-            Rename
-          </button>
+          <div class="product-row-actions">
+            <button class="button-secondary" type="button"
+                    data-open-rename-product
+                    data-rename-url="/products/{{ product.id }}/rename"
+                    data-product-name="{{ product.name }}">
+              Rename
+            </button>
+            <button class="icon-button button-danger" type="button"
+                    aria-label="Delete product: {{ product.name }}"
+                    title="Delete product"
+                    data-open-delete-product
+                    data-delete-url="/products/{{ product.id }}/delete"
+                    data-product-name="{{ product.name }}">
+              <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false">
+                <path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"></path>
+              </svg>
+            </button>
+          </div>
         </li>
         {% endfor %}
       </ul>
@@ -63,6 +75,24 @@
           Cancel
         </button>
         <button type="submit">Save name</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="create-dialog" aria-labelledby="delete-product-heading"
+          data-delete-product-dialog
+          data-open-on-load="false">
+    <h2 id="delete-product-heading">Delete product?</h2>
+    <p>
+      Delete <strong data-delete-product-name></strong> and all its components,
+      requirements, and documents? This cannot be undone.
+    </p>
+    <form method="post" action="">
+      <div class="dialog-actions">
+        <button class="button-secondary" type="button" data-cancel-delete-product>
+          Cancel
+        </button>
+        <button class="button-danger" type="submit">Delete product</button>
       </div>
     </form>
   </dialog>

@@ -157,6 +157,29 @@ def test_product_can_be_renamed(tmp_path):
     assert saved.name == "New name"
 
 
+def test_deleting_product_removes_its_items_and_documents(tmp_path):
+    store = CatalogStore(tmp_path)
+    store.initialize()
+    product = store.create_product("Delete me")
+    other_product = store.create_product("Keep me")
+    component = create_component(store, "Engine", product.id)
+    requirement = store.create_item("Fast startup", "requirement", component.id)
+    other_component = create_component(store, "Other engine", other_product.id)
+    store.save_markdown(component.id, "Component document")
+    store.save_markdown(requirement.id, "Requirement document")
+    store.save_markdown(other_component.id, "Keep this document")
+
+    assert store.delete_product(product.id)
+
+    assert store.get_product(product.id) is None
+    assert store.get_item(component.id) is None
+    assert store.get_item(requirement.id) is None
+    assert not (store.documents_dir / f"{component.id}.md").exists()
+    assert not (store.documents_dir / f"{requirement.id}.md").exists()
+    assert store.read_markdown(other_component.id) == "Keep this document"
+    assert not store.delete_product(product.id)
+
+
 def test_nested_component_cannot_belong_to_another_product(tmp_path):
     store = CatalogStore(tmp_path)
     store.initialize()

@@ -52,3 +52,13 @@ setupDialog(
     input.value = source.dataset.productName;
   },
 );
+setupDialog(
+  "[data-delete-product-dialog]",
+  "[data-open-delete-product]",
+  "[data-cancel-delete-product]",
+  (dialog, source) => {
+    dialog.querySelector("form").action = source.dataset.deleteUrl;
+    dialog.querySelector("[data-delete-product-name]").textContent =
+      source.dataset.productName;
+  },
+);

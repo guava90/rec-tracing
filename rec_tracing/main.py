@@ -189,6 +189,13 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             )
         return RedirectResponse(url="/", status_code=303)
 
+    @app.post("/products/{product_id}/delete")
+    async def delete_product(request: Request, product_id: str) -> Response:
+        check_same_origin(request)
+        if not store.delete_product(product_id):
+            raise HTTPException(status_code=404, detail="Product not found.")
+        return RedirectResponse(url="/", status_code=303)
+
     @app.post("/items", response_class=HTMLResponse)
     async def create_item(request: Request) -> Response:
         check_same_origin(request)

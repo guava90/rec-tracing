@@ -241,3 +241,26 @@ def test_blank_product_name_is_rejected_when_renaming(tmp_path):
         assert 'data-product-name="Keep this name"' in response.text
         assert "Enter a product name." in response.text
         assert "Keep this name" in response.text
+
+
+def test_product_deletion_requires_confirmation_in_the_ui_and_removes_product(tmp_path):
+    with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
+        product_url = create_product(client, "Delete me")
+        product_id = product_url.rsplit("/", 1)[-1]
+        landing_page = client.get("/")
+        script = client.get("/static/products.js")
+        response = client.post(
+            f"{product_url}/delete",
+            follow_redirects=False,
+        )
+
+        assert f'data-delete-url="/products/{product_id}/delete"' in landing_page.text
+        assert f'aria-label="Delete product: Delete me"' in landing_page.text
+        assert "data-delete-product-dialog" in landing_page.text
+        assert "and all its components," in landing_page.text
+        assert "data-cancel-delete-product" in landing_page.text
+        assert "[data-delete-product-dialog]" in script.text
+        assert response.status_code == 303
+        assert response.headers["location"] == "/"
+        assert "Delete me" not in client.get("/").text
+        assert client.get(product_url).status_code == 404

@@ -156,6 +156,23 @@ class CatalogStore:
             )
         return Product(id=product.id, name=name)
 
+    def delete_product(self, product_id: str) -> bool:
+        with self._connection() as connection:
+            product = connection.execute(
+                "SELECT id FROM products WHERE id = ?", (product_id,)
+            ).fetchone()
+            if product is None:
+                return False
+            item_rows = connection.execute(
+                "SELECT id FROM items WHERE product_id = ?", (product_id,)
+            ).fetchall()
+            connection.execute("DELETE FROM items WHERE product_id = ?", (product_id,))
+            connection.execute("DELETE FROM products WHERE id = ?", (product_id,))
+
+        for item in item_rows:
+            self._document_path(item["id"]).unlink(missing_ok=True)
+        return True
+
     def get_product(self, product_id: str) -> Product | None:
         with self._connection() as connection:
             row = connection.execute(
