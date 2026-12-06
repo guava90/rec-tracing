@@ -34,9 +34,11 @@ SQLite catalog and one Markdown file per component or requirement. Set
 `REC_TRACING_DATA_DIR` to use another directory. Back up this directory to
 preserve the catalog and its documents.
 
-The first page lists products. Select a product to view its top-level components
-and documents in a table; each row shows the short name, title, and primary
-focus. Deleting a top-level component also deletes its nested components,
+The first page lists products with their descriptions, truncated in each row to
+fit alongside the product name and actions. Use Edit to change a product's name
+or description. Select a product to view its full description and top-level
+components and documents in a table; each row shows
+the short name, title, and primary focus. Deleting a top-level component also deletes its nested components,
 requirements, and Markdown documents after confirmation. Requirements are
 shown in tables on their parent component pages. Components and requirements
 are kept within that product. Requirements must be children of components, and

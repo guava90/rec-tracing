@@ -11,6 +11,9 @@
 {% block content %}
   <p><a href="/">← Products</a></p>
   <h1>{{ product.name }}</h1>
+  {% if product.description %}
+    <p class="product-description">{{ product.description }}</p>
+  {% endif %}
   <section class="panel" aria-labelledby="components-heading">
     <h2 id="components-heading">Components and documents</h2>
     {% if top_level_components %}

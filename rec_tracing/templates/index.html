@@ -15,13 +15,23 @@
       <ul class="tree">
         {% for product in products %}
         <li class="product-row">
-          <a href="/products/{{ product.id }}">{{ product.name }}</a>
+          <div class="product-row-copy">
+            <a href="/products/{{ product.id }}">{{ product.name }}</a>
+            {% if product.description %}
+              <span class="product-row-description">{{ product.description }}</span>
+            {% endif %}
+          </div>
           <div class="product-row-actions">
-            <button class="button-secondary" type="button"
-                    data-open-rename-product
-                    data-rename-url="/products/{{ product.id }}/rename"
-                    data-product-name="{{ product.name }}">
-              Rename
+            <button class="icon-button" type="button"
+                    aria-label="Edit product: {{ product.name }}"
+                    title="Edit product"
+                    data-open-edit-product
+                    data-edit-url="/products/{{ product.id }}/rename"
+                    data-product-name="{{ product.name }}"
+                    data-product-description="{{ product.description }}">
+              <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false">
+                <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"></path>
+              </svg>
             </button>
             <button class="icon-button button-danger" type="button"
                     aria-label="Delete product: {{ product.name }}"
@@ -49,7 +59,11 @@
     {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
     <form method="post" action="/products">
       <label for="name">Product name</label>
-      <input id="name" name="name" maxlength="200" required autofocus>
+      <input id="name" name="name" maxlength="200"
+             value="{{ create_product_name }}" required autofocus>
+      <label for="product-description">Description</label>
+      <textarea id="product-description" name="description" rows="4"
+                maxlength="2000">{{ create_product_description }}</textarea>
       <div class="dialog-actions">
         <button class="button-secondary" type="button" data-cancel-create-product>
           Cancel
@@ -59,22 +73,26 @@
     </form>
   </dialog>
 
-  <dialog class="create-dialog" aria-labelledby="rename-product-heading"
-          data-rename-product-dialog
+  <dialog class="create-dialog" aria-labelledby="edit-product-heading"
+          data-edit-product-dialog
           data-open-on-load="{{ 'true' if open_rename_dialog else 'false' }}"
-          data-rename-url="{{ rename_action_url }}"
-          data-product-name="{{ rename_product_name }}">
-    <h2 id="rename-product-heading">Rename product</h2>
+          data-edit-url="{{ rename_action_url }}"
+          data-product-name="{{ rename_product_name }}"
+          data-product-description="{{ rename_product_description }}">
+    <h2 id="edit-product-heading">Edit product</h2>
     {% if rename_error %}<p class="error" role="alert">{{ rename_error }}</p>{% endif %}
     <form method="post" action="{{ rename_action_url }}">
-      <label for="rename-product-name">Product name</label>
-      <input id="rename-product-name" name="name" maxlength="200"
+      <label for="edit-product-name">Product name</label>
+      <input id="edit-product-name" name="name" maxlength="200"
              value="{{ rename_product_name }}" required autofocus>
+      <label for="edit-product-description">Description</label>
+      <textarea id="edit-product-description" name="description" rows="4"
+                maxlength="2000">{{ rename_product_description }}</textarea>
       <div class="dialog-actions">
-        <button class="button-secondary" type="button" data-cancel-rename-product>
+        <button class="button-secondary" type="button" data-cancel-edit-product>
           Cancel
         </button>
-        <button type="submit">Save name</button>
+        <button type="submit">Save changes</button>
       </div>
     </form>
   </dialog>

@@ -59,10 +59,13 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         error: str | None = None,
         status_code: int = 200,
         open_create_dialog: bool = False,
+        create_product_name: str = "",
+        create_product_description: str = "",
         rename_error: str | None = None,
         open_rename_dialog: bool = False,
         rename_action_url: str = "",
         rename_product_name: str = "",
+        rename_product_description: str = "",
     ) -> HTMLResponse:
         return templates.TemplateResponse(
             request=request,
@@ -71,10 +74,13 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 "products": store.list_products(),
                 "error": error,
                 "open_create_dialog": open_create_dialog,
+                "create_product_name": create_product_name,
+                "create_product_description": create_product_description,
                 "rename_error": rename_error,
                 "open_rename_dialog": open_rename_dialog,
                 "rename_action_url": rename_action_url,
                 "rename_product_name": rename_product_name,
+                "rename_product_description": rename_product_description,
             },
             status_code=status_code,
         )
@@ -179,14 +185,18 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     async def create_product(request: Request) -> Response:
         check_same_origin(request)
         form = await request.form()
+        name = str(form.get("name", ""))
+        description = str(form.get("description", ""))
         try:
-            product = store.create_product(str(form.get("name", "")))
+            product = store.create_product(name, description)
         except ValueError as exc:
             return render_index(
                 request,
                 error=str(exc),
                 status_code=400,
                 open_create_dialog=True,
+                create_product_name=name,
+                create_product_description=description,
             )
         return RedirectResponse(url=f"/products/{product.id}", status_code=303)
 
@@ -204,11 +214,15 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         if product is None:
             raise HTTPException(status_code=404, detail="Product not found.")
         form = await request.form()
+        name = str(form.get("name", ""))
+        submitted_description = form.get("description")
+        description = (
+            str(submitted_description)
+            if submitted_description is not None
+            else product.description
+        )
         try:
-            product = store.rename_product(
-                product_id,
-                str(form.get("name", "")),
-            )
+            product = store.rename_product(product_id, name, description)
         except ValueError as exc:
             return render_index(
                 request,
@@ -216,7 +230,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 status_code=400,
                 open_rename_dialog=True,
                 rename_action_url=f"/products/{product.id}/rename",
-                rename_product_name=product.name,
+                rename_product_name=name,
+                rename_product_description=description,
             )
         return RedirectResponse(url="/", status_code=303)
 

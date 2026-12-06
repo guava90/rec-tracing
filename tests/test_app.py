@@ -558,6 +558,8 @@ def test_product_creation_dialog_is_in_the_page_banner(tmp_path):
     assert 'data-create-product-dialog' in page.text
     assert 'data-open-on-load="false"' in page.text
     assert 'data-cancel-create-product' in page.text
+    assert 'name="description"' in page.text
+    assert "maxlength=\"2000\"" in page.text
     assert script.status_code == 200
     assert "dialog.showModal()" in script.text
     assert "dialog.close()" in script.text
@@ -569,13 +571,42 @@ def test_product_creation_dialog_is_in_the_page_banner(tmp_path):
     assert "filter: blur(5px)" in styles.text
 
 
+def test_product_description_is_rendered_in_product_and_products_pages(tmp_path):
+    with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
+        response = client.post(
+            "/products",
+            data={
+                "name": "Platform",
+                "description": "First line\nSecond line",
+            },
+            follow_redirects=False,
+        )
+        product_url = response.headers["location"]
+        products_page = client.get("/")
+        product_page = client.get(product_url)
+        styles = client.get("/static/styles.css")
+
+    assert response.status_code == 303
+    assert (
+        '<span class="product-row-description">First line\nSecond line</span>'
+        in products_page.text
+    )
+    assert '<p class="product-description">First line\nSecond line</p>' in product_page.text
+    assert "text-overflow: ellipsis" in styles.text
+    assert "white-space: nowrap" in styles.text
+
+
 def test_invalid_product_creation_reopens_dialog_with_error(tmp_path):
     with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
-        response = client.post("/products", data={"name": "   "})
+        response = client.post(
+            "/products",
+            data={"name": "   ", "description": "Retained description"},
+        )
 
     assert response.status_code == 400
     assert 'data-open-on-load="true"' in response.text
     assert "Enter a product name." in response.text
+    assert "Retained description" in response.text
 
 
 def test_products_are_listed_before_scoped_component_trees(tmp_path):
@@ -608,29 +639,49 @@ def test_products_are_listed_before_scoped_component_trees(tmp_path):
         assert "Visible component" not in second_page.text
 
 
-def test_product_can_be_renamed_from_products_page(tmp_path):
+def test_product_can_be_edited_from_products_page(tmp_path):
     with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
-        product_url = create_product(client, "Old name")
+        response = client.post(
+            "/products",
+            data={"name": "Old name", "description": "Original description"},
+            follow_redirects=False,
+        )
+        product_url = response.headers["location"]
         product_id = product_url.rsplit("/", 1)[-1]
         landing_page = client.get("/")
         component_page = client.get(product_url)
+        script = client.get("/static/products.js")
         response = client.post(
             f"{product_url}/rename",
-            data={"name": "New name"},
+            data={"name": "New name", "description": "Updated description"},
             follow_redirects=False,
         )
 
-        assert f'data-rename-url="/products/{product_id}/rename"' in landing_page.text
-        assert "data-open-rename-product" in landing_page.text
+        assert f'data-edit-url="/products/{product_id}/rename"' in landing_page.text
+        assert 'data-open-edit-product' in landing_page.text
+        assert 'aria-label="Edit product: Old name"' in landing_page.text
+        assert 'title="Edit product"' in landing_page.text
+        assert 'data-product-description="Original description"' in landing_page.text
+        assert "Edit product" in landing_page.text
+        assert "data-cancel-edit-product" in landing_page.text
+        assert "[data-edit-product-dialog]" in script.text
         assert "Rename product" not in component_page.text
         assert response.status_code == 303
         assert response.headers["location"] == "/"
-        assert "New name" in client.get("/").text
+        updated_page = client.get("/")
+        assert "New name" in updated_page.text
+        assert "Updated description" in updated_page.text
+        assert "data-product-description=\"Updated description\"" in updated_page.text
+        assert "Updated description" in client.get(product_url).text
 
 
-def test_blank_product_name_is_rejected_when_renaming(tmp_path):
+def test_blank_product_name_is_rejected_when_editing(tmp_path):
     with TestClient(create_app(tmp_path), base_url="http://127.0.0.1") as client:
-        product_url = create_product(client, "Keep this name")
+        product_url = client.post(
+            "/products",
+            data={"name": "Keep this name", "description": "Keep this description"},
+            follow_redirects=False,
+        ).headers["location"]
         response = client.post(
             f"{product_url}/rename",
             data={"name": "   "},
@@ -638,9 +689,9 @@ def test_blank_product_name_is_rejected_when_renaming(tmp_path):
 
         assert response.status_code == 400
         assert 'data-open-on-load="true"' in response.text
-        assert 'data-product-name="Keep this name"' in response.text
+        assert 'data-product-name="   "' in response.text
+        assert 'data-product-description="Keep this description"' in response.text
         assert "Enter a product name." in response.text
-        assert "Keep this name" in response.text
 
 
 def test_product_deletion_requires_confirmation_in_the_ui_and_removes_product(tmp_path):

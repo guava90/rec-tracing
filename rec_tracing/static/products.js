@@ -56,14 +56,15 @@ setupDialog(
   "[data-cancel-create-requirement]",
 );
 setupDialog(
-  "[data-rename-product-dialog]",
-  "[data-open-rename-product]",
-  "[data-cancel-rename-product]",
+  "[data-edit-product-dialog]",
+  "[data-open-edit-product]",
+  "[data-cancel-edit-product]",
   (dialog, source) => {
     const form = dialog.querySelector("form");
-    const input = dialog.querySelector("input[name='name']");
-    form.action = source.dataset.renameUrl;
-    input.value = source.dataset.productName;
+    form.action = source.dataset.editUrl;
+    dialog.querySelector("input[name='name']").value = source.dataset.productName;
+    dialog.querySelector("textarea[name='description']").value =
+      source.dataset.productDescription;
   },
 );
 setupDialog(

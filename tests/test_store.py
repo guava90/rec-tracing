@@ -355,6 +355,31 @@ def test_product_can_be_renamed(tmp_path):
     assert saved.name == "New name"
 
 
+def test_product_description_persists_and_old_products_default_to_empty(tmp_path):
+    database_path = tmp_path / "catalog.sqlite3"
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            "CREATE TABLE products (id TEXT PRIMARY KEY, name TEXT NOT NULL)"
+        )
+        connection.execute(
+            "INSERT INTO products (id, name) VALUES (?, ?)",
+            ("existing", "Existing product"),
+        )
+
+    store = CatalogStore(tmp_path)
+    store.initialize()
+    existing = store.get_product("existing")
+    product = store.create_product("New product", "An example description.")
+    renamed = store.rename_product(
+        product.id, "Renamed product", "Updated description."
+    )
+
+    assert existing is not None
+    assert existing.description == ""
+    assert store.get_product(product.id).description == "Updated description."
+    assert renamed.description == "Updated description."
+
+
 def test_deleting_product_removes_its_items_and_documents(tmp_path):
     store = CatalogStore(tmp_path)
     store.initialize()

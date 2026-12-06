@@ -12,6 +12,7 @@ from typing import Iterator
 
 MAX_MARKDOWN_BYTES = 1_000_000
 MAX_TITLE_LENGTH = 200
+MAX_PRODUCT_DESCRIPTION_LENGTH = 2_000
 MAX_SHORT_NAME_LENGTH = 32
 MAX_FUNCTION_NAME_LENGTH = 100
 MAX_REQUIREMENT_TEXT_LENGTH = 500
@@ -23,6 +24,7 @@ COMPONENT_FOCI = {"requirements", "design", "code"}
 class Product:
     id: str
     name: str
+    description: str = ""
 
 
 @dataclass
@@ -57,10 +59,18 @@ class CatalogStore:
                 """
                 CREATE TABLE IF NOT EXISTS products (
                     id TEXT PRIMARY KEY,
-                    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 200)
+                    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 200),
+                    description TEXT NOT NULL DEFAULT ''
                 )
                 """
             )
+            product_columns = {
+                row["name"] for row in connection.execute("PRAGMA table_info(products)")
+            }
+            if "description" not in product_columns:
+                connection.execute(
+                    "ALTER TABLE products ADD COLUMN description TEXT NOT NULL DEFAULT ''"
+                )
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS items (
@@ -261,27 +271,37 @@ class CatalogStore:
                 """
             )
 
-    def create_product(self, name: str) -> Product:
+    def create_product(self, name: str, description: str = "") -> Product:
         name = self._validate_product_name(name)
-        product = Product(id=str(uuid.uuid4()), name=name)
+        description = self._validate_product_description(description)
+        product = Product(id=str(uuid.uuid4()), name=name, description=description)
         with self._connection() as connection:
             connection.execute(
-                "INSERT INTO products (id, name) VALUES (?, ?)",
-                (product.id, product.name),
+                "INSERT INTO products (id, name, description) VALUES (?, ?, ?)",
+                (product.id, product.name, product.description),
             )
         return product
 
-    def rename_product(self, product_id: str, name: str) -> Product:
+    def rename_product(
+        self,
+        product_id: str,
+        name: str,
+        description: str | None = None,
+    ) -> Product:
         product = self.get_product(product_id)
         if product is None:
             raise KeyError(product_id)
         name = self._validate_product_name(name)
+        if description is None:
+            description = product.description
+        else:
+            description = self._validate_product_description(description)
         with self._connection() as connection:
             connection.execute(
-                "UPDATE products SET name = ? WHERE id = ?",
-                (name, product_id),
+                "UPDATE products SET name = ?, description = ? WHERE id = ?",
+                (name, description, product_id),
             )
-        return Product(id=product.id, name=name)
+        return Product(id=product.id, name=name, description=description)
 
     def delete_product(self, product_id: str) -> bool:
         with self._connection() as connection:
@@ -343,18 +363,27 @@ class CatalogStore:
     def get_product(self, product_id: str) -> Product | None:
         with self._connection() as connection:
             row = connection.execute(
-                "SELECT id, name FROM products WHERE id = ?", (product_id,)
+                "SELECT id, name, description FROM products WHERE id = ?",
+                (product_id,),
             ).fetchone()
         if row is None:
             return None
-        return Product(id=row["id"], name=row["name"])
+        return Product(
+            id=row["id"],
+            name=row["name"],
+            description=row["description"],
+        )
 
     def list_products(self) -> list[Product]:
         with self._connection() as connection:
             rows = connection.execute(
-                "SELECT id, name FROM products ORDER BY name COLLATE NOCASE, id"
+                "SELECT id, name, description FROM products "
+                "ORDER BY name COLLATE NOCASE, id"
             ).fetchall()
-        return [Product(id=row["id"], name=row["name"]) for row in rows]
+        return [
+            Product(id=row["id"], name=row["name"], description=row["description"])
+            for row in rows
+        ]
 
     def create_item(
         self,
@@ -755,6 +784,16 @@ class CatalogStore:
                 f"Product names must be {MAX_TITLE_LENGTH} characters or fewer."
             )
         return name
+
+    @staticmethod
+    def _validate_product_description(description: str) -> str:
+        description = description.strip()
+        if len(description) > MAX_PRODUCT_DESCRIPTION_LENGTH:
+            raise ValueError(
+                "Product descriptions must be "
+                f"{MAX_PRODUCT_DESCRIPTION_LENGTH} characters or fewer."
+            )
+        return description
 
     @staticmethod
     def _validate_component_details(subtype: str, focus: str) -> None:
